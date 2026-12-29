@@ -13,7 +13,7 @@ from .. import __version__
 from ..core import tools
 from ..core.document import Document, PasswordNeeded, Restricted, save_pdf
 from . import dialogs as dlg
-from . import theme
+from . import faults, theme
 from .document import TOOLS, DocumentScreen
 from .merge import MergeScreen
 from .split import SplitScreen
@@ -361,7 +361,7 @@ class MainWindow(QMainWindow):
         self.start.highlight(False)
         files = local_files(e.mimeData())
         e.acceptProposedAction()
-        QTimer.singleShot(0, lambda: self.open_many(files))
+        faults.after_drag(lambda: self.open_many(files))
 
     def open_many(self, files, merge=False) -> None:
         if len(files) == 1 and not merge:
@@ -381,14 +381,6 @@ class MainWindow(QMainWindow):
             s.release()
         self.worker.stop()
         e.accept()
-
-
-def excepthook(kind, value, tb):
-    import traceback
-    text = "".join(traceback.format_exception(kind, value, tb))
-    sys.stderr.write(text) if sys.stderr else None
-    if QApplication.instance():
-        error(None, "Wystąpił nieoczekiwany błąd. Zapisz pracę pod nową nazwą.\n\n" + text[-900:])
 
 
 def selftest(folder: str) -> int:
@@ -448,7 +440,7 @@ def run(argv=None) -> int:
     app.setWindowIcon(theme.app_icon())
     if "--selftest" in argv:
         return selftest(argv[argv.index("--selftest") + 1])
-    sys.excepthook = excepthook
+    faults.install()
     w = MainWindow()
     w.show()
     if "--starttest" in argv:  # pomiar czasu: zamknij zaraz po narysowaniu okna

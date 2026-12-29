@@ -25,6 +25,10 @@ jobs:
       - run: pip install -r requirements-dev.txt -r requirements-build.txt
       - name: Testy
         run: python -m pytest -q -n 4
+      - name: Wynik przeciągania myszą
+        if: always()
+        shell: pwsh
+        run: Get-ChildItem przeciaganie-*.txt | ForEach-Object { "== $($_.Name)"; Get-Content $_ -Encoding utf8 }
       - name: Program
         run: python packaging/build.py
       - name: Sprawdzenie gotowego programu

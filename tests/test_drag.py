@@ -4,7 +4,7 @@ from PySide6.QtGui import QDropEvent
 from PySide6.QtTest import QTest
 
 from conftest import make_pdf
-from test_ui import app, open_, wait, win  # noqa: F401
+from test_ui import app, drag as ui_drag, open_, wait, win  # noqa: F401
 from kombajn.ui import main
 
 
@@ -81,3 +81,14 @@ def test_many_files_go_to_merge(win, tmp_path):  # noqa: F811
     assert win.stack.currentWidget() is win.merge and len(win.merge.sources) == 2
     win.rail.places["work"].click()
     assert win.stack.currentWidget() is win.start
+
+
+def test_text_field_stays_open_when_toolbar_wraps(win, tmp_path):  # noqa: F811
+    """Na węższym oknie pasek narzędzi zajmuje dwa wiersze i podgląd zmienia wysokość."""
+    s = open_(win, tmp_path)
+    win.resize(1050, 700)
+    wait(200)
+    s.run_tool("text")
+    ui_drag(s, 0, (60, 30), (60, 30))
+    assert s.view._editor
+    s.view.close_editor(False)

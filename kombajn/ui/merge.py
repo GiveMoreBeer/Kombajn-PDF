@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QVBoxLayout, QWidget)
 
@@ -11,6 +11,7 @@ from ..core import tools
 from ..core.document import PasswordNeeded, save_pdf
 from ..core.render import Renderer
 from . import theme
+from .faults import after_drag, dragging
 from .widgets import (PDF_IMG, ask_open, ask_save, button, error, label, local_files, pages_word, plural, tool)
 from .worker import run_busy, to_image
 from PySide6.QtGui import QPixmap
@@ -30,6 +31,10 @@ class FileList(QListWidget):
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.setSpacing(5)
 
+    def startDrag(self, actions):
+        with dragging():
+            super().startDrag(actions)
+
     def dragEnterEvent(self, e):
         e.acceptProposedAction() if e.mimeData().hasUrls() else super().dragEnterEvent(e)
 
@@ -40,14 +45,14 @@ class FileList(QListWidget):
         if e.mimeData().hasUrls():
             e.acceptProposedAction()
             files = local_files(e.mimeData())
-            QTimer.singleShot(0, lambda: self.screen.add(files))
+            after_drag(lambda: self.screen.add(files))
             return
         src, pos = self.currentRow(), e.position().toPoint()
         item = self.itemAt(pos)
         dst = self.count() if item is None else self.row(item) + (pos.y() > self.visualItemRect(item).center().y())
         e.setDropAction(Qt.DropAction.IgnoreAction)
         e.accept()
-        QTimer.singleShot(0, lambda: self.screen.move(src, dst - (dst > src)))
+        after_drag(lambda: self.screen.move(src, dst - (dst > src)))
 
 
 class MergeScreen(QWidget):
@@ -114,7 +119,7 @@ class MergeScreen(QWidget):
     def dropEvent(self, e):
         e.acceptProposedAction()
         files = local_files(e.mimeData())
-        QTimer.singleShot(0, lambda: self.add(files))
+        after_drag(lambda: self.add(files))
 
     def ask(self) -> None:
         self.add(ask_open(self, True, PDF_IMG, "Wybierz pliki do połączenia"))

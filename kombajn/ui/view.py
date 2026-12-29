@@ -137,8 +137,10 @@ class PageView(QGraphicsView):
 
     def set_zoom(self, z: float, fit=False) -> None:
         z = max(0.1, min(8.0, z))
-        self.close_editor(True)
         self.fit = fit
+        if abs(z - self.zoom) < 1e-6:  # zmieniła się tylko wysokość okna: nie przerywaj pisania
+            return
+        self.close_editor(True)
         self.resetTransform()
         self.scale(z * 96 / 72, z * 96 / 72)
         self.zoom_changed.emit(z)

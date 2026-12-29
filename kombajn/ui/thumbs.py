@@ -6,6 +6,7 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QAbstractItemView, QListView, QListWidget, QListWidgetItem
 
 from ..core.geometry import PageGeometry
+from .faults import after_drag, dragging
 
 
 class ThumbList(QListWidget):
@@ -126,6 +127,10 @@ class ThumbList(QListWidget):
         after = pos.x() > r.center().x() if self.grid else pos.y() > r.center().y()
         return index.row() + after
 
+    def startDrag(self, actions):
+        with dragging():
+            super().startDrag(actions)
+
     def dragEnterEvent(self, e):
         e.acceptProposedAction() if e.source() is self else e.ignore()
 
@@ -150,7 +155,7 @@ class ThumbList(QListWidget):
         order = [i for i in range(slot) if i not in moving] + moving + \
                 [i for i in range(slot, self.count()) if i not in moving]
         if moving and order != list(range(self.count())):
-            QTimer.singleShot(0, lambda: self.reordered.emit(order))
+            after_drag(lambda: self.reordered.emit(order))
 
     def paintEvent(self, e):
         super().paintEvent(e)

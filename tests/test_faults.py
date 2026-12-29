@@ -1,0 +1,79 @@
+"""Po dowolnym błędzie komunikat da się zamknąć, a praca trwa dalej."""
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QMessageBox
+
+from test_ui import app, open_, wait, win  # noqa: F401
+from kombajn.core import annots
+from kombajn.ui import faults
+
+
+@pytest.fixture
+def report(app, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(faults, "reporter", faults.Reporter())
+    yield faults.reporter
+    if faults.reporter.box:
+        faults.reporter.box.close()
+
+
+def fail(text="próba"):
+    try:
+        raise ValueError(text)
+    except ValueError:
+        faults.excepthook(*sys.exc_info())
+
+
+def test_message_closes_and_work_can_be_saved(win, tmp_path, report):  # noqa: F811
+    s = open_(win, tmp_path)
+    s.edit("t", lambda p: annots.add_text(p, 0, 50, 50, "Praca", 12))
+    for _ in range(5):
+        fail()
+    wait(100)
+    assert report.box.isVisible() and not report.box.isModal() and "próba" in report.box.informativeText()
+    assert s.save()  # główne okno działa także przy otwartym komunikacie
+    QTest.mouseClick(report.box.button(QMessageBox.StandardButton.Ok), Qt.MouseButton.LeftButton)
+    wait(100)
+    assert report.box is None
+    fail("inny")
+    wait(100)
+    assert "inny" in report.box.informativeText()
+
+
+def test_message_waits_for_end_of_drag(app, report):  # noqa: F811
+    with faults.dragging():
+        fail()
+        wait(150)
+        assert report.box is None
+    wait(150)
+    assert report.box.isVisible()
+
+
+def test_error_in_another_thread(app, report):  # noqa: F811
+    t = threading.Thread(target=fail)
+    t.start()
+    t.join()
+    wait(100)
+    assert report.box.isVisible()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="prawdziwe przeciąganie sprawdzamy na Windows")
+@pytest.mark.parametrize("how", ["nowy", "stary"])
+def test_real_mouse_drag(how, tmp_path):
+    env = {**__import__("os").environ, "QT_QPA_PLATFORM": "windows"}
+    p = subprocess.Popen([sys.executable, str(Path(__file__).with_name("real_drag.py")), how, str(tmp_path)],
+                         env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+    try:
+        out, _ = p.communicate(timeout=40)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        out = p.communicate()[0] + "\nZAWIESZONY"
+    print(how, out)
+    Path(f"przeciaganie-{how}.txt").write_text(out, encoding="utf-8")
+    if how == "nowy":
+        assert "KONIEC OK" in out
