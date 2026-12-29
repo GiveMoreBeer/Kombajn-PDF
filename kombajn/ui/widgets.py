@@ -121,6 +121,12 @@ def local_files(mime) -> list[str]:
     return [n for n in names if Path(n).suffix.lower() in (".pdf", *IMAGES)]
 
 
+def accept_copy(e) -> None:
+    """Przyjmuje upuszczone pliki. Zawsze jako kopię, żeby Eksplorator nie usunął oryginału."""
+    e.setDropAction(Qt.DropAction.CopyAction)
+    e.accept()
+
+
 class Colors(QWidget):
     """Próbki kolorów i dowolny kolor."""
     def __init__(self, colors, current, changed):

@@ -55,6 +55,8 @@ class PageView(QGraphicsView):
         super().__init__(parent)
         self.worker = worker
         self.setScene(QGraphicsScene(self))
+        self.setAcceptDrops(False)  # inaczej podgląd przechwytuje pliki przeciągane na okno i je odrzuca
+        self.viewport().setAcceptDrops(False)
         self.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.SmartViewportUpdate)

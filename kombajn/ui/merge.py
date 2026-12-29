@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QVBoxLayout, QWidget)
 
@@ -12,7 +12,7 @@ from ..core.document import PasswordNeeded, save_pdf
 from ..core.render import Renderer
 from . import theme
 from .faults import after_drag, watch
-from .widgets import (PDF_IMG, ask_open, ask_save, button, error, label, local_files, pages_word, plural, tool)
+from .widgets import (PDF_IMG, accept_copy, ask_open, ask_save, button, error, label, local_files, pages_word, plural, tool)
 from .worker import run_busy, to_image
 from PySide6.QtGui import QPixmap
 
@@ -40,9 +40,9 @@ class FileList(QListWidget):
 
     def dropEvent(self, e):
         if e.mimeData().hasUrls():
-            e.acceptProposedAction()
+            accept_copy(e)
             files = local_files(e.mimeData())
-            after_drag(lambda: self.screen.add(files))
+            QTimer.singleShot(0, lambda: self.screen.add(files))
             return
         src, pos = self.currentRow(), e.position().toPoint()
         item = self.itemAt(pos)
@@ -114,9 +114,9 @@ class MergeScreen(QWidget):
             e.acceptProposedAction()
 
     def dropEvent(self, e):
-        e.acceptProposedAction()
+        accept_copy(e)
         files = local_files(e.mimeData())
-        after_drag(lambda: self.add(files))
+        QTimer.singleShot(0, lambda: self.add(files))
 
     def ask(self) -> None:
         self.add(ask_open(self, True, PDF_IMG, "Wybierz pliki do połączenia"))

@@ -18,7 +18,7 @@ from .document import TOOLS, DocumentScreen
 from .merge import MergeScreen
 from .split import SplitScreen
 from .start import Rail, StartScreen, add_recent
-from .widgets import IMG, ask_open, ask_save, error, info, local_files, plural, settings, tool
+from .widgets import IMG, accept_copy, ask_open, ask_save, error, info, local_files, plural, settings, tool
 from .worker import RenderWorker, run_busy
 
 ABOUT = f"""Kombajn PDF {__version__}
@@ -341,6 +341,8 @@ class MainWindow(QMainWindow):
             s = self.open_file(names[0]) if names else None
         if s is None:
             return
+        if task == "extract" and len(s.selected_pages()) > 1:
+            return s.do_extract()
         if task == "extract":
             s.set_tab(0)
             s.message.setText("Zaznacz strony, a potem kliknij Wyodrębnij.")
@@ -360,12 +362,15 @@ class MainWindow(QMainWindow):
     def dropEvent(self, e):
         self.start.highlight(False)
         files = local_files(e.mimeData())
-        e.acceptProposedAction()
-        faults.after_drag(lambda: self.open_many(files))
+        accept_copy(e)
+        QTimer.singleShot(0, lambda: self.open_many(files))
 
     def open_many(self, files, merge=False) -> None:
         if len(files) == 1 and not merge:
-            self.open_file(files[0])
+            splitting = self.stack.currentWidget() is self.split
+            s = self.open_file(files[0])
+            if s and splitting:
+                self.open_split(s)
         elif files:
             self.stack.setCurrentWidget(self.merge)
             self.merge.add(files)

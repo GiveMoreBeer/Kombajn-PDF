@@ -65,6 +65,7 @@ def test_error_in_another_thread(app, report):  # noqa: F811
     assert report.box.isVisible()
 
 
+@pytest.mark.xdist_group("mysz")
 @pytest.mark.skipif(sys.platform != "win32", reason="prawdziwe przeciąganie sprawdzamy na Windows")
 def test_real_mouse_drag(tmp_path):
     """„stary” to poprzednia obsługa błędów, dla porównania."""
@@ -72,12 +73,18 @@ def test_real_mouse_drag(tmp_path):
     assert "KONIEC OK" in out["nowy"]
 
 
-def run_drag(how, tmp_path):
+@pytest.mark.xdist_group("mysz")
+@pytest.mark.skipif(sys.platform != "win32", reason="prawdziwe przeciąganie sprawdzamy na Windows")
+def test_real_file_drop(tmp_path):
+    assert "KONIEC OK" in run_drag("pliki", tmp_path, "real_drop.py", 120)
+
+
+def run_drag(how, tmp_path, script="real_drag.py", limit=30):
     env = {**os.environ, "QT_QPA_PLATFORM": "windows"}
-    p = subprocess.Popen([sys.executable, str(Path(__file__).with_name("real_drag.py")), how, str(tmp_path)],
+    p = subprocess.Popen([sys.executable, str(Path(__file__).with_name(script)), how, str(tmp_path)],
                          env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
     try:
-        out, _ = p.communicate(timeout=30)
+        out, _ = p.communicate(timeout=limit)
     except subprocess.TimeoutExpired:
         p.kill()
         out = p.communicate()[0] + "\nZAWIESZONY"

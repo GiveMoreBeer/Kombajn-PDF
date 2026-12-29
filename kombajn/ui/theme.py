@@ -120,6 +120,7 @@ QToolTip {{ background: {INK}; color: white; border: 0; padding: 5px 7px; }}
 #bar {{ border-bottom: 1px solid {LINE}; }}
 #tools {{ background: {SOFT}; border-bottom: 1px solid {LINE}; }}
 #panel {{ border-left: 1px solid {LINE}; }}
+#pick {{ background: white; border-top: 1px solid {LINE}; }}
 #status {{ border-top: 1px solid {LINE}; }}
 #status QLabel, #muted {{ color: {MUTED}; }}
 #card {{ border: 1px solid {LINE}; border-radius: 8px; }}

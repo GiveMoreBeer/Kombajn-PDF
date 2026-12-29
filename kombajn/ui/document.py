@@ -115,7 +115,24 @@ class DocumentScreen(QWidget):
         self.tree.customContextMenuRequested.connect(self._tree_menu)
         self.tree.itemClicked.connect(lambda i: i.data(0, Qt.ItemDataRole.UserRole + 1) is not None
                                       and self.view.go_to(i.data(0, Qt.ItemDataRole.UserRole + 1)))
-        self.side.addTab(self.thumbs, "Strony")
+        self.thumbs.setToolTip("Ctrl lub Shift zaznacza więcej stron")
+        host = QWidget()
+        col = QVBoxLayout(host)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(0)
+        col.addWidget(self.thumbs, 1)
+        self.pick_bar = QFrame()
+        self.pick_bar.setObjectName("pick")
+        low = QVBoxLayout(self.pick_bar)
+        low.setContentsMargins(8, 8, 8, 8)
+        low.setSpacing(6)
+        self.pick_info = label("", "", True)
+        self.pick_button = button("Wyodrębnij", "extract", lambda: self.do_extract(self.thumbs.pages()), "primary")
+        low.addWidget(self.pick_info)
+        low.addWidget(self.pick_button)
+        self.pick_bar.hide()
+        col.addWidget(self.pick_bar)
+        self.side.addTab(host, "Strony")
         self.side.addTab(self.tree, "Zakładki")
         middle.addWidget(self.side)
         self.center = QStackedWidget()
@@ -227,7 +244,9 @@ class DocumentScreen(QWidget):
             lst.reordered.connect(self._reorder)
             lst.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             lst.customContextMenuRequested.connect(lambda pos, w=lst: self._page_menu(w, pos))
-        self.thumbs.itemClicked.connect(lambda i: self.view.go_to(self.thumbs.row(i)))
+        self.thumbs.itemClicked.connect(lambda i: i.isSelected() and self.view.go_to(self.thumbs.row(i)))
+        self.thumbs.itemSelectionChanged.connect(lambda: self._picked(self.thumbs, self.grid))
+        self.grid.itemSelectionChanged.connect(lambda: self._picked(self.grid, self.thumbs))
         self.grid.itemSelectionChanged.connect(self.show_panel)
         self.grid.itemDoubleClicked.connect(lambda i: (self.set_tab(2), self.view.go_to(self.grid.row(i))))
         for keys, slot in (("Ctrl+S", self.save), ("Ctrl+Shift+S", self.save_as), ("Ctrl+Z", self.undo), ("Ctrl+Y", self.redo),
@@ -251,6 +270,7 @@ class DocumentScreen(QWidget):
         self.count.setText(f"z {n}")
         if not self.thumbs.pages():
             self.thumbs.select([self.view.current])
+        self._picked(self.thumbs, self.grid)
         self._tree()
         self._hits_clear()
         self.update_state()
@@ -363,8 +383,10 @@ class DocumentScreen(QWidget):
         self.view.width_ = float(self.thick.get(mode, 2))
 
     def selected_pages(self) -> list[int]:
-        if self.center.currentWidget() is self.grid and self.grid.pages():
-            return self.grid.pages()
+        """Zaznaczone strony, zawsze w kolejności z dokumentu."""
+        chosen = self.thumbs.pages()
+        if len(chosen) > 1 or chosen and self.center.currentWidget() is self.grid:
+            return chosen
         return [self.view.current]
 
     def run_tool(self, tool_id: str) -> None:
@@ -473,6 +495,8 @@ class DocumentScreen(QWidget):
         self.page_box.blockSignals(True)
         self.page_box.setValue(n + 1)
         self.page_box.blockSignals(False)
+        if len(self.thumbs.pages()) > 1:
+            return  # przewijanie nie gubi zaznaczonych stron
         self.thumbs.select([n])
         if self.thumbs.item(n):
             self.thumbs.scrollToItem(self.thumbs.item(n))
@@ -554,6 +578,18 @@ class DocumentScreen(QWidget):
             return error(self, "Autor pliku zablokował kopiowanie treści.")
         if text:
             QGuiApplication.clipboard().setText(text.replace("\r\n", "\n"))
+
+    def _picked(self, source, other) -> None:
+        """Pasek boczny i siatka stron mają wspólne zaznaczenie."""
+        chosen = source.pages()
+        if other.pages() != chosen:
+            other.blockSignals(True)
+            other.select(chosen)
+            other.blockSignals(False)
+            other.viewport().update()
+        self.pick_bar.setVisible(len(chosen) > 1)
+        text = ", ".join(str(i + 1) for i in chosen[:12]) + ("…" if len(chosen) > 12 else "")
+        self.pick_info.setText(f"Zaznaczone: {text}")
 
     # --- strony -----------------------------------------------------------------------------
     def _reorder(self, order):

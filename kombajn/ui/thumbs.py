@@ -1,7 +1,7 @@
 """Lista miniatur: w panelu bocznym i jako siatka stron."""
 from __future__ import annotations
 
-from PySide6.QtCore import QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QItemSelection, QItemSelectionModel, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QAbstractItemView, QListView, QListWidget, QListWidgetItem
 
@@ -64,10 +64,12 @@ class ThumbList(QListWidget):
         return sorted(i.row() for i in self.selectedIndexes())
 
     def select(self, pages) -> None:
-        self.clearSelection()
+        chosen = QItemSelection()
         for i in pages:
-            if i < self.count():
-                self.item(i).setSelected(True)
+            if 0 <= i < self.count():
+                index = self.model().index(i, 0)
+                chosen.select(index, index)
+        self.selectionModel().select(chosen, QItemSelectionModel.SelectionFlag.ClearAndSelect)
 
     def _request(self) -> None:
         if self.renderer is None or not self.isVisible():
