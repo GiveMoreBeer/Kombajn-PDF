@@ -150,8 +150,7 @@ def bookmarks(pdf) -> list[Bookmark]:
             out.append(Bookmark(item.title, numbers.get(page.objgen) if page is not None else None,
                                 (*path, i), walk(item.children, (*path, i))))
         return out
-    with pdf.open_outline() as outline:
-        return walk(outline.root, ())
+    return walk(pdf.open_outline().root, ())  # bez `with`, które zapisałoby spis od nowa
 
 
 def add_bookmark(pdf, title: str, page_no: int) -> None:

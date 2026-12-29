@@ -1,0 +1,6 @@
+Kombajn PDF korzysta z bibliotek Qt i PySide6 na licencji LGPL w wersji 3.
+Biblioteki leżą jako osobne pliki w folderze _internal\PySide6 i _internal\shiboken6,
+więc możesz je zastąpić własną, zgodną wersją. Kod źródłowy:
+  https://code.qt.io/cgit/qt/qt5.git
+  https://code.qt.io/cgit/pyside/pyside-setup.git
+Numery użytych wersji i licencje pozostałych bibliotek są w podfolderach.

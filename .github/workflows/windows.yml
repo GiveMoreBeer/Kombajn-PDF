@@ -1,0 +1,57 @@
+name: Windows
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt -r requirements-build.txt
+      - name: Testy
+        run: python -m pytest -q -n 4
+      - name: Program
+        run: python packaging/build.py
+      - name: Sprawdzenie gotowego programu
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/KombajnPDF/KombajnPDF.exe -ArgumentList '--selftest','selftest' -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Program nie odpowiada' }
+          Get-Content selftest/wynik.txt
+          if ((Get-Content selftest/wynik.txt -Raw).Trim() -ne 'OK') { exit 1 }
+      - name: Instalator
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          $v = python -c "import kombajn; print(kombajn.__version__)"
+          & $iscc "/DVersion=$v" packaging\kombajn.iss
+          if ($LASTEXITCODE) { exit 1 }
+          $setup = Get-Item dist/*-instalator.exe
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER','/DIR=C:\kpdf' -PassThru -Wait
+          if ($p.ExitCode -or -not (Test-Path C:\kpdf\KombajnPDF.exe)) { throw 'Instalacja nie działa' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: KombajnPDF-instalator
+          path: dist/*-instalator.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: zrzuty-ekranu
+          path: selftest
