@@ -136,4 +136,3 @@ def test_certificate_signature(rot):
     diff = np.abs(signed.renderer.bitmap(0, 2).astype(int) - d.renderer.bitmap(0, 2)).max(axis=2)
     ys, xs = np.where(diff > 60)
     assert 195 <= xs.min() <= 210 and 550 <= xs.max() <= 565 and 395 <= ys.min() and ys.max() <= 505
-    Image.fromarray(signed.renderer.bitmap(0, 2)[:, :, 2::-1].copy()).save(f"/tmp/sig{rot}.png")
