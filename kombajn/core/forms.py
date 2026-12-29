@@ -295,3 +295,53 @@ def has_signature(pdf) -> bool:
                 return True
         return False
     return acro is not None and signed(acro.get("/Fields", Array()))
+
+
+def create_field(pdf, page_no: int, kind: str, rect: Rect, name: str, *, options=(), multiline=False) -> int:
+    """kind: text, check, choice"""
+    page = pdf.pages[page_no]
+    geo = PageGeometry.of(page)
+    name = name.replace(".", "_").strip() or "pole"
+    if "/AcroForm" not in pdf.Root:
+        pdf.Root.AcroForm = pdf.make_indirect(Dictionary(Fields=Array()))
+    acro = pdf.Root.AcroForm
+    if "/Fields" not in acro:
+        acro.Fields = Array()
+    used = {str(f.get("/T", "")) for f in acro.Fields}
+    base, n = name, 2
+    while name in used:
+        name, n = f"{base} {n}", n + 1
+    if "/DR" not in acro:
+        acro.DR = Dictionary()
+    if "/Font" not in acro.DR:
+        acro.DR.Font = Dictionary()
+    if "/Helv" not in acro.DR.Font:
+        acro.DR.Font.Helv = pdf.make_indirect(Dictionary(
+            Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica, Encoding=Name.WinAnsiEncoding))
+    if "/DA" not in acro:
+        acro.DA = String("/Helv 0 Tf 0 g")
+    w = Dictionary(Type=Name.Annot, Subtype=Name.Widget, F=4, T=String(name), P=page.obj,
+                   Rect=Array(geo.rect_to_pdf(rect)), DA=String("/Helv 0 Tf 0 g"),
+                   MK=Dictionary(BC=Array([0.4, 0.4, 0.4]), R=geo.rotation), BS=Dictionary(W=1))
+    if kind == "check":
+        w.FT, w.V, w.AS = Name.Btn, Name.Off, Name.Off
+        width, height = rect[2] - rect[0], rect[3] - rect[1]
+        frame = f"/GS gs 0.4 G 1 w 0.5 0.5 {width-1:.2f} {height-1:.2f} re S\n"
+        tick = (f"0 G {min(width, height)*0.12:.2f} w 1 J 1 j {width*.22:.2f} {height*.5:.2f} m "
+                f"{width*.42:.2f} {height*.25:.2f} l {width*.8:.2f} {height*.78:.2f} l S")
+        w.AP = Dictionary(N=Dictionary(
+            Yes=draw.raw_form(pdf, width, height, frame + tick, geo.upright),
+            Off=draw.raw_form(pdf, width, height, frame, geo.upright)))
+    elif kind == "choice":
+        w.FT, w.Ff, w.Opt = Name.Ch, 1 << 17, Array([String(o) for o in options])
+        w.V = String("")
+    else:
+        w.FT, w.Ff, w.V = Name.Tx, (1 << 12) if multiline else 0, String("")
+    w = pdf.make_indirect(w)
+    if not isinstance(page.obj.get("/Annots"), Array):
+        page.obj.Annots = Array()
+    page.obj.Annots.append(w)
+    acro.Fields.append(w)
+    if kind != "check":
+        _appearance(pdf, w, "")
+    return len(page.obj.Annots) - 1

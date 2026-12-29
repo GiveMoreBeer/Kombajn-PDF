@@ -4,3 +4,5 @@ pikepdf==10.20.0
 reportlab==5.2.0
 pillow==13.0.0
 numpy==2.6.0
+pyHanko==0.38.2
+cryptography==51.0.1

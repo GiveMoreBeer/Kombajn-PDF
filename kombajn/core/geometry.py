@@ -57,7 +57,7 @@ class PageGeometry:
 
     def to_view(self, x: float, y: float) -> tuple[float, float]:
         a, b, c, d, e, f = self.matrix
-        x, y = x - e, y - f
+        x, y = float(x) - e, float(y) - f
         det = a * d - b * c
         return (d * x - c * y) / det, (a * y - b * x) / det
 

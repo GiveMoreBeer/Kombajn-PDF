@@ -80,8 +80,7 @@ class Document:
         self.password_owner = password
         if not owner:
             allow = pdf.allow
-            self.readonly = not (allow.modify_other and allow.modify_annotation
-                                 and allow.modify_form and allow.modify_assembly)
+            self.readonly = not (allow.modify_other and allow.modify_annotation and allow.modify_form)
             self.can_print = allow.print_lowres or allow.print_highres
             self.can_copy = allow.extract
 
@@ -159,7 +158,9 @@ class Document:
             raise Restricted("Zmiana zabezpieczeń wymaga hasła właściciela.")
         self.encrypted = bool(user or owner)
         self.password_user, self.password_owner = user, owner or user
-        self.permissions = pikepdf.Permissions()
+        self.permissions = pikepdf.Permissions(
+            accessibility=True, extract=True, modify_annotation=True, modify_assembly=True, modify_form=True,
+            modify_other=True, print_lowres=True, print_highres=True)
         self._saved = None
 
     def to_bytes(self) -> bytes:

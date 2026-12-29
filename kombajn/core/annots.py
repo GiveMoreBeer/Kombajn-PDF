@@ -15,7 +15,7 @@ from reportlab.lib.utils import ImageReader
 from . import draw
 from .geometry import PageGeometry, Rect, norm
 
-HIDDEN_FROM_USER = {"/Widget", "/Link", "/Popup"}
+HIDDEN_FROM_USER = {"/Widget", "/Popup"}
 
 
 @dataclass

@@ -44,22 +44,30 @@ def _image_stream(pdf, img: Image.Image):
     return stream
 
 
+def _turn(box: Rect, q: int) -> Rect:
+    """Prostokąt w układzie obróconym tak, że pismo o kierunku q biegnie w prawo."""
+    x0, y0, x1, y1 = box
+    return [(x0, y0, x1, y1), (-y1, x0, -y0, x1), (-x1, -y1, -x0, -y0), (y0, -x1, y1, -x0)][q]
+
+
 def _runs(chars, regions):
     """Łączy pozostałe znaki w słowa leżące w jednym wierszu."""
     run, box = "", None
-    for ch, b in chars:
+    direction = 0
+    for ch, b, q in chars:
         visible = ch and not ch.isspace() and b[2] - b[0] > 0.01 and b[3] - b[1] > 0.01
         ok = visible and not any(intersects(b, r) for r in regions)
-        same = box is not None and ok and abs(b[3] - box[3]) < 0.3 * (b[3] - b[1]) \
+        b = _turn(b, q)
+        same = box is not None and q == direction and ok and abs(b[3] - box[3]) < 0.3 * (b[3] - b[1]) \
             and -1 < b[0] - box[2] < 0.6 * (b[3] - b[1])
         if run and not same:
-            yield run, box
+            yield run, box, direction
             run, box = "", None
         if ok:
-            run += ch
+            run, direction = run + ch, q
             box = b if box is None else (box[0], min(box[1], b[1]), b[2], max(box[3], b[3]))
     if run:
-        yield run, box
+        yield run, box, direction
 
 
 def redact(pdf, renderer: Renderer, marks: dict[int, list[Rect]]) -> None:
@@ -85,7 +93,7 @@ def redact(pdf, renderer: Renderer, marks: dict[int, list[Rect]]) -> None:
 
         def text_layer(c):
             c.setFont(draw.FONT, 1)
-            for run, b in _runs(chars, regions):
+            for run, b, q in _runs(chars, regions):
                 size = max(1.0, (b[3] - b[1]) / 1.15)
                 natural = draw.text_width(run, size)
                 t = c.beginText()
@@ -93,7 +101,11 @@ def redact(pdf, renderer: Renderer, marks: dict[int, list[Rect]]) -> None:
                 t.setFont(draw.FONT, size)
                 if natural > 0:
                     t.setHorizScale(100 * (b[2] - b[0]) / natural)
-                t.setTextOrigin(b[0], h - b[3] + 0.21 * size)
+                # układ obrócony (oś y w dół) -> układ rysowania (oś y w górę)
+                x, y = b[0], b[3] - 0.21 * size
+                ux, uy = [(x, y), (y, -x), (-x, -y), (-y, x)][q]
+                cos, sin = [(1, 0), (0, 1), (-1, 0), (0, -1)][q]
+                t.setTextTransform(cos, sin, -sin, cos, ux, h - uy)
                 t.textOut(run)
                 c.drawText(t)
 

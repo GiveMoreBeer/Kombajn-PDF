@@ -1,6 +1,7 @@
 """Podgląd i tekst przez PDFium. PDFium nie jest wielowątkowy: każde użycie pod LOCK."""
 from __future__ import annotations
 
+import math
 import threading
 
 import pypdfium2 as pdfium
@@ -56,9 +57,11 @@ class Renderer:
             self._text[page_no] = (page, page.get_textpage(), geo)
         return self._text[page_no]
 
-    def chars(self, page_no: int) -> list[tuple[str, Rect]]:
+    def chars(self, page_no: int) -> list[tuple[str, Rect, int]]:
+        """Znak, prostokąt i kierunek pisma na ekranie w ćwierćobrotach (0 = w prawo, 1 = w górę...)."""
         with LOCK:
             _, tp, geo = self._page(page_no)
+            turn = geo.rotation // 90
             out = []
             for i in range(tp.count_chars()):
                 code = raw.FPDFText_GetUnicode(tp, i)
@@ -66,7 +69,8 @@ class Renderer:
                     box = geo.rect_to_view(tp.get_charbox(i, loose=True))
                 except pdfium.PdfiumError:
                     box = (0.0, 0.0, 0.0, 0.0)
-                out.append((chr(code) if 0 < code < 0x110000 and not 0xD800 <= code < 0xE000 else "", box))
+                out.append((chr(code) if 0 < code < 0x110000 and not 0xD800 <= code < 0xE000 else "", box,
+                            (round(raw.FPDFText_GetCharAngle(tp, i) / (math.pi / 2)) - turn) % 4))
             return out
 
     def index_at(self, page_no: int, x: float, y: float, tol: float = 12) -> int:
