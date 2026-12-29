@@ -1,4 +1,5 @@
 """Po dowolnym błędzie komunikat da się zamknąć, a praca trwa dalej."""
+import os
 import subprocess
 import sys
 import threading
@@ -45,11 +46,13 @@ def test_message_closes_and_work_can_be_saved(win, tmp_path, report):  # noqa: F
     assert "inny" in report.box.informativeText()
 
 
-def test_message_waits_for_end_of_drag(app, report):  # noqa: F811
-    with faults.dragging():
-        fail()
-        wait(150)
-        assert report.box is None
+def test_message_waits_for_end_of_drag(win, tmp_path, report):  # noqa: F811
+    lst = open_(win, tmp_path).thumbs
+    lst.setState(lst.State.DraggingState)
+    fail()
+    wait(150)
+    assert report.box is None
+    lst.setState(lst.State.NoState)
     wait(150)
     assert report.box.isVisible()
 
@@ -63,17 +66,21 @@ def test_error_in_another_thread(app, report):  # noqa: F811
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="prawdziwe przeciąganie sprawdzamy na Windows")
-@pytest.mark.parametrize("how", ["nowy", "stary"])
-def test_real_mouse_drag(how, tmp_path):
-    env = {**__import__("os").environ, "QT_QPA_PLATFORM": "windows"}
+def test_real_mouse_drag(tmp_path):
+    """„stary” to poprzednia obsługa błędów, dla porównania."""
+    out = {how: run_drag(how, tmp_path) for how in ("nowy", "stary")}  # po kolei, bo mysz jest jedna
+    assert "KONIEC OK" in out["nowy"]
+
+
+def run_drag(how, tmp_path):
+    env = {**os.environ, "QT_QPA_PLATFORM": "windows"}
     p = subprocess.Popen([sys.executable, str(Path(__file__).with_name("real_drag.py")), how, str(tmp_path)],
                          env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
     try:
-        out, _ = p.communicate(timeout=40)
+        out, _ = p.communicate(timeout=30)
     except subprocess.TimeoutExpired:
         p.kill()
         out = p.communicate()[0] + "\nZAWIESZONY"
     print(how, out)
     Path(f"przeciaganie-{how}.txt").write_text(out, encoding="utf-8")
-    if how == "nowy":
-        assert "KONIEC OK" in out
+    return out

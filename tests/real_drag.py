@@ -1,7 +1,7 @@
 """Przeciąga miniaturę strony prawdziwą myszą systemu Windows i wywołuje przy tym błąd."""
-import ctypes
+import os
+import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -13,7 +13,6 @@ from conftest import make_pdf  # noqa: E402
 from kombajn.ui import faults, main, theme  # noqa: E402
 
 how, folder = sys.argv[1], Path(sys.argv[2])
-user = ctypes.windll.user32
 say = lambda *a: print(*a, flush=True)
 QSettings.setPath(QSettings.Format.NativeFormat, QSettings.Scope.UserScope, str(folder))
 app = QApplication([])
@@ -51,55 +50,53 @@ def native(widget, pos):
     return int(p.x() * r), int(p.y() * r)
 
 
-def click(x, y):
-    user.SetCursorPos(x, y)
-    time.sleep(0.2)
-    user.mouse_event(2, 0, 0, 0, 0)
-    time.sleep(0.1)
-    user.mouse_event(4, 0, 0, 0, 0)
+MOUSE = """
+import ctypes, sys, time
+u = ctypes.windll.user32
+x1, y1, x2, y2 = map(int, sys.argv[1:])
+time.sleep(1)
+u.SetCursorPos(x1, y1)
+time.sleep(.3)
+u.mouse_event(2, 0, 0, 0, 0)
+n = 30 if (x1, y1) != (x2, y2) else 1
+for k in range(1, n + 1):
+    u.SetCursorPos(x1 + (x2 - x1) * k // n, y1 + (y2 - y1) * k // n)
+    time.sleep(.04)
+time.sleep(.5)
+u.mouse_event(4, 0, 0, 0, 0)
+"""
+
+
+def mouse(a, b):  # osobny proces, żeby zawieszony program nie zatrzymał myszy
+    subprocess.Popen([sys.executable, "-c", MOUSE, *map(str, (*a, *b))])
 
 
 def go():
-    a = native(s.thumbs.viewport(), s.thumbs.visualItemRect(s.thumbs.item(0)).center())
-    b = native(w.finder, QPoint(-80, 10))
-
-    def mouse():
-        user.SetCursorPos(*a)
-        time.sleep(0.3)
-        user.mouse_event(2, 0, 0, 0, 0)
-        for k in range(1, 31):
-            user.SetCursorPos(a[0] + (b[0] - a[0]) * k // 30, a[1] + (b[1] - a[1]) * k // 30)
-            time.sleep(0.04)
-        user.mouse_event(4, 0, 0, 0, 0)
-        time.sleep(1.5)
-        say("mysz puszczona, błędów:", len(errors))
-    threading.Thread(target=mouse, daemon=True).start()
+    mouse(native(s.thumbs.viewport(), s.thumbs.visualItemRect(s.thumbs.item(0)).center()), native(w.finder, QPoint(-80, 10)))
 
 
-def find_box():
+seen = []
+
+
+def look():
     boxes = [x for x in app.topLevelWidgets() if isinstance(x, QMessageBox) and x.isVisible()]
-    if not boxes:
-        return QTimer.singleShot(100, find_box) if time.time() < stop else (say("BRAK KOMUNIKATU"), app.exit(1))
-    ok = boxes[0].button(QMessageBox.StandardButton.Ok)
-    say("komunikat widoczny")
-    at = native(ok, ok.rect().center())
-    threading.Thread(target=lambda: (time.sleep(2.5), click(*at)), daemon=True).start()
-    QTimer.singleShot(4500, lambda: closed(boxes[0]))
+    if boxes and not seen:
+        say("komunikat widoczny")
+        seen.append(time.time())
+        ok = boxes[0].button(QMessageBox.StandardButton.Ok)
+        at = native(ok, ok.rect().center())
+        mouse(at, at)
+    elif seen and not boxes:
+        say("komunikat zamknięty kliknięciem")
+        say("KONIEC OK" if s.save() or not s.doc.modified else "NIE MOŻNA ZAPISAĆ")
+        os._exit(0)
+    elif seen and time.time() > seen[0] + 8:
+        say("KOMUNIKAT NIE DAŁ SIĘ ZAMKNĄĆ")
+        os._exit(1)
 
 
-def closed(b):
-    try:
-        still = b.isVisible()
-    except RuntimeError:
-        still = False
-    say("KOMUNIKAT NIE DAŁ SIĘ ZAMKNĄĆ" if still else "komunikat zamknięty kliknięciem")
-    if not still and errors:
-        say("KONIEC OK")
-    import os
-    os._exit(0)
-
-
-stop = time.time() + 15
+timer = QTimer(interval=100)
+timer.timeout.connect(look)
+timer.start()
 QTimer.singleShot(1200, go)
-QTimer.singleShot(1500, find_box)
 app.exec()

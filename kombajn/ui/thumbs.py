@@ -6,7 +6,7 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QAbstractItemView, QListView, QListWidget, QListWidgetItem
 
 from ..core.geometry import PageGeometry
-from .faults import after_drag, dragging
+from .faults import after_drag, watch
 
 
 class ThumbList(QListWidget):
@@ -28,6 +28,7 @@ class ThumbList(QListWidget):
         self.setUniformItemSizes(True)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setDragEnabled(True)
+        watch(self)
         self.setAcceptDrops(True)
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.verticalScrollBar().setSingleStep(30)
@@ -126,10 +127,6 @@ class ThumbList(QListWidget):
         r = self.visualRect(index)
         after = pos.x() > r.center().x() if self.grid else pos.y() > r.center().y()
         return index.row() + after
-
-    def startDrag(self, actions):
-        with dragging():
-            super().startDrag(actions)
 
     def dragEnterEvent(self, e):
         e.acceptProposedAction() if e.source() is self else e.ignore()

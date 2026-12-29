@@ -11,7 +11,7 @@ from ..core import tools
 from ..core.document import PasswordNeeded, save_pdf
 from ..core.render import Renderer
 from . import theme
-from .faults import after_drag, dragging
+from .faults import after_drag, watch
 from .widgets import (PDF_IMG, ask_open, ask_save, button, error, label, local_files, pages_word, plural, tool)
 from .worker import run_busy, to_image
 from PySide6.QtGui import QPixmap
@@ -26,14 +26,11 @@ class FileList(QListWidget):
     def __init__(self, screen):
         super().__init__()
         self.screen = screen
+        watch(self)
         self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.setSpacing(5)
-
-    def startDrag(self, actions):
-        with dragging():
-            super().startDrag(actions)
 
     def dragEnterEvent(self, e):
         e.acceptProposedAction() if e.mimeData().hasUrls() else super().dragEnterEvent(e)

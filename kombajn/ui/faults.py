@@ -8,27 +8,26 @@ from __future__ import annotations
 import sys
 import time
 import traceback
-from contextlib import contextmanager
+import weakref
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QAbstractItemView, QApplication, QMessageBox
 
-_drags = 0
+_views: weakref.WeakSet = weakref.WeakSet()
 
 
-@contextmanager
-def dragging():
-    global _drags
-    _drags += 1
-    try:
-        yield
-    finally:
-        _drags -= 1
+def watch(view) -> None:
+    """Zgłasza listę, z której można przeciągać. Nadpisanie startDrag zatrzymałoby na ten czas wątki Pythona."""
+    _views.add(view)
+
+
+def dragging() -> bool:
+    return any(v.state() == QAbstractItemView.State.DraggingState for v in list(_views))
 
 
 def after_drag(fn) -> None:
     """Wykonuje fn dopiero wtedy, gdy przeciąganie się skończy."""
-    QTimer.singleShot(30 if _drags else 0, lambda: after_drag(fn) if _drags else fn())
+    QTimer.singleShot(30 if dragging() else 0, lambda: after_drag(fn) if dragging() else fn())
 
 
 class Reporter(QObject):
