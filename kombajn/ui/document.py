@@ -161,10 +161,6 @@ class DocumentScreen(QWidget):
             self.tab_group.addButton(b, i)
             row.addWidget(b)
         row.addStretch()
-        for ic, text, slot in (("merge", "Połącz", lambda: self.main.open_merge(self)),
-                               ("split", "Podziel", lambda: self.main.open_split(self))):
-            row.addSpacing(6)
-            row.addWidget(button(text, ic, slot, "primary"))
         return bar
 
     def _find_bar(self) -> QFrame:

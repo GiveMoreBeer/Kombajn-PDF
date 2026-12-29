@@ -17,7 +17,7 @@ from . import theme
 from .document import TOOLS, DocumentScreen
 from .merge import MergeScreen
 from .split import SplitScreen
-from .start import StartScreen, add_recent
+from .start import Rail, StartScreen, add_recent
 from .widgets import IMG, ask_open, ask_save, error, info, local_files, plural, settings, tool
 from .worker import RenderWorker, run_busy
 
@@ -36,7 +36,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("Kombajn PDF")
         self.setAcceptDrops(True)
-        self.setMinimumSize(980, 640)
+        self.setMinimumSize(1050, 640)
         self.resize(1280, 860)
         self.worker = RenderWorker(self)
         self.worker.start()
@@ -53,7 +53,7 @@ class MainWindow(QMainWindow):
         logo = QPushButton(" Kombajn PDF")
         logo.setObjectName("logo")
         logo.setIcon(theme.app_icon())
-        logo.setToolTip("Ekran startowy")
+        logo.setToolTip("Wczytaj plik")
         logo.clicked.connect(self.show_start)
         row.addWidget(logo)
         self.tabs = QTabBar()
@@ -63,7 +63,12 @@ class MainWindow(QMainWindow):
         self.tabs.setElideMode(Qt.TextElideMode.ElideMiddle)
         self.tabs.currentChanged.connect(self._tab_changed)
         self.tabs.tabBarClicked.connect(self._tab_changed)
-        row.addWidget(self.tabs, 1, Qt.AlignmentFlag.AlignBottom)
+        row.addWidget(self.tabs, 0, Qt.AlignmentFlag.AlignBottom)
+        self.b_new = tool("plus", "Wczytaj kolejny plik", self.show_start)
+        self.b_new.setIcon(theme.icon("plus", 20, "#FFFFFF"))
+        self.b_new.setStyleSheet("QToolButton:hover{background:#34403A}")
+        row.addWidget(self.b_new)
+        row.addStretch(1)
         self.finder = QLineEdit()
         self.finder.setObjectName("finder")
         self.finder.setPlaceholderText("Znajdź funkcję (Ctrl+K)")
@@ -75,8 +80,14 @@ class MainWindow(QMainWindow):
         about.setStyleSheet("QToolButton:hover{background:#34403A}")
         row.addWidget(about)
         box.addWidget(head)
+        middle = QHBoxLayout()
+        middle.setSpacing(0)
+        self.rail = Rail(self)
+        middle.addWidget(self.rail)
         self.stack = QStackedWidget()
-        box.addWidget(self.stack, 1)
+        self.stack.currentChanged.connect(self._screen_changed)
+        middle.addWidget(self.stack, 1)
+        box.addLayout(middle, 1)
         self.setCentralWidget(host)
         self.start, self.merge, self.split = StartScreen(self), MergeScreen(self), SplitScreen(self)
         for w in (self.start, self.merge, self.split):
@@ -119,23 +130,59 @@ class MainWindow(QMainWindow):
         w = self.stack.currentWidget()
         return w if isinstance(w, DocumentScreen) else None
 
-    def documents(self) -> list[DocumentScreen]:
+    @property
+    def active(self) -> DocumentScreen | None:
+        """Dokument z wybranej zakładki, także gdy widać łączenie lub dzielenie."""
+        w = self.tabs.tabData(self.tabs.currentIndex())
+        return w if isinstance(w, DocumentScreen) else None
+
+    def _in_tabs(self) -> list[QWidget]:
         return [self.tabs.tabData(i) for i in range(self.tabs.count())]
 
+    def documents(self) -> list[DocumentScreen]:
+        return [w for w in self._in_tabs() if isinstance(w, DocumentScreen)]
+
+    def _add_tab(self, i, w, name) -> None:
+        self.tabs.blockSignals(True)
+        i = self.tabs.insertTab(i, name)
+        self.tabs.setTabData(i, w)
+        x = tool("x", f"Zamknij {name}", lambda: self.close_tab(self._in_tabs().index(w)))
+        x.setIcon(theme.icon("x", 14, "#87938D"))
+        x.setFixedSize(24, 24)
+        x.setStyleSheet("padding:0;border:0;border-radius:4px")
+        self.tabs.setTabButton(i, QTabBar.ButtonPosition.RightSide, x)
+        self.tabs.blockSignals(False)
+
     def show_start(self) -> None:
+        """Zakładka z dużym polem na plik. Wczytany plik zajmuje jej miejsce."""
+        if self.start not in self._in_tabs():
+            self._add_tab(self.tabs.count(), self.start, "Wczytaj plik")
         self.start.refresh()
-        self.stack.setCurrentWidget(self.start)
+        self.show_screen(self.start)
 
     def show_screen(self, s) -> None:
-        self.tabs.setCurrentIndex(self.documents().index(s))
+        self.tabs.setCurrentIndex(self._in_tabs().index(s))
         self.stack.setCurrentWidget(s)
+        self._screen_changed()
+
+    def show_work(self) -> None:
+        self._tab_changed(self.tabs.currentIndex())
+
+    def _screen_changed(self) -> None:
+        w = self.stack.currentWidget()
+        self.rail.mark("merge" if w is self.merge else "split" if w is self.split else "work")
+        alone = self._in_tabs() == [self.start]
+        if self.start in self._in_tabs():
+            x = self.tabs.tabButton(self._in_tabs().index(self.start), QTabBar.ButtonPosition.RightSide)
+            x.setVisible(not alone)
+        self.b_new.setVisible(self.start not in self._in_tabs())
 
     def _tab_changed(self, i) -> None:
         if i >= 0 and self.tabs.tabData(i) is not None:
             self.stack.setCurrentWidget(self.tabs.tabData(i))
 
     def retitle(self, s) -> None:
-        docs = self.documents() if hasattr(self, "tabs") else []
+        docs = self._in_tabs()
         if s in docs:
             i = docs.index(s)
             self.tabs.setTabText(i, ("• " if s.doc.modified else "") + s.name.replace("&", "&&"))
@@ -145,16 +192,23 @@ class MainWindow(QMainWindow):
         if i < 0:
             return True
         s = self.tabs.tabData(i)
+        if s is self.start:
+            if self.documents():
+                self.tabs.removeTab(i)
+                self._tab_changed(self.tabs.currentIndex())
+                self._screen_changed()
+            return True
         if not s.can_close():
             return False
         if self.split.doc is s.doc:
             self.split.release()
-        self.tabs.removeTab(self.documents().index(s))
+        self.tabs.removeTab(self._in_tabs().index(s))
         self.stack.removeWidget(s)
         s.release()
         s.deleteLater()
         if self.tabs.count():
             self._tab_changed(self.tabs.currentIndex())
+            self._screen_changed()
         else:
             self.show_start()
         return True
@@ -198,7 +252,7 @@ class MainWindow(QMainWindow):
                 if s.doc.modified:
                     self.show_screen(s)
                     return s
-                self.close_tab(self.documents().index(s))  # plik mógł się zmienić na dysku
+                self.close_tab(self._in_tabs().index(s))  # plik mógł się zmienić na dysku
                 break
         if path.suffix.lower() in tools.IMAGES:
             src = self.load_source(path)
@@ -215,15 +269,12 @@ class MainWindow(QMainWindow):
             add_recent(path)
         s = DocumentScreen(self, doc, name)
         self.stack.addWidget(s)
-        self.tabs.blockSignals(True)
-        i = self.tabs.addTab(name)
-        self.tabs.setTabData(i, s)
-        x = tool("x", f"Zamknij {name}", lambda: self.close_tab(self.documents().index(s)))
-        x.setIcon(theme.icon("x", 14, "#87938D"))
-        x.setFixedSize(24, 24)
-        x.setStyleSheet("padding:0;border:0;border-radius:4px")
-        self.tabs.setTabButton(i, QTabBar.ButtonPosition.RightSide, x)
-        self.tabs.blockSignals(False)
+        old = self._in_tabs()
+        i = old.index(self.start) if self.start in old else len(old)
+        self._add_tab(i, s, name)
+        if self.start in old:  # dokument zostaje w tej samej zakładce, w której był wczytany
+            self.tabs.setCurrentIndex(i)
+            self.tabs.removeTab(i + 1)
         self.retitle(s)
         self.show_screen(s)
         s.view.setFocus()
@@ -234,6 +285,7 @@ class MainWindow(QMainWindow):
 
     # --- zadania --------------------------------------------------------------------
     def open_merge(self, screen=None) -> None:
+        screen = screen or self.active
         self.stack.setCurrentWidget(self.merge)
         if screen is not None and not self.merge.sources:
             self.merge.add_document(screen.doc, screen.name)
@@ -241,8 +293,8 @@ class MainWindow(QMainWindow):
             self.merge.ask()
 
     def open_split(self, screen=None, ask=False) -> None:
-        if screen is None and not ask and self.screen_:
-            screen = self.screen_
+        if screen is None and not ask:
+            screen = self.active
         if screen is not None:
             self.split.set_document(screen.doc, screen.name, False)
         else:
@@ -281,8 +333,10 @@ class MainWindow(QMainWindow):
                 return self.merge.add(names)
             self.open_file(names[0])
             return
-        s = self.screen_
-        if s is None:
+        s = self.active
+        if s is not None:
+            self.show_screen(s)
+        else:
             names = ask_open(self)
             s = self.open_file(names[0]) if names else None
         if s is None:
@@ -297,9 +351,14 @@ class MainWindow(QMainWindow):
     # --- przeciąganie plików na okno ---------------------------------------------------
     def dragEnterEvent(self, e):
         if e.mimeData().hasUrls() and local_files(e.mimeData()):
+            self.start.highlight(True)
             e.acceptProposedAction()
 
+    def dragLeaveEvent(self, e):
+        self.start.highlight(False)
+
     def dropEvent(self, e):
+        self.start.highlight(False)
         files = local_files(e.mimeData())
         e.acceptProposedAction()
         QTimer.singleShot(0, lambda: self.open_many(files))
@@ -314,7 +373,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, e):
         for s in list(self.documents()):
             if s.doc.modified or s.doc.path is None:
-                if not self.close_tab(self.documents().index(s)):
+                if not self.close_tab(self._in_tabs().index(s)):
                     return e.ignore()
         settings().setValue("geometry", self.saveGeometry())
         self.split.release()

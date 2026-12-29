@@ -131,16 +131,25 @@ QPushButton:focus, QToolButton:focus {{ border: 2px solid #1F6FB2; }}
 QPushButton#primary {{ background: {YELLOW}; border-color: {YELLOW_EDGE}; }}
 QPushButton#primary:hover {{ background: #FFCC33; }}
 QPushButton#primary:disabled {{ background: #EFE6C8; color: #766F57; border-color: #DDD2AC; }}
-QPushButton#big {{ min-height: 92px; background: {YELLOW}; border: 1px solid {YELLOW_EDGE}; border-radius: 10px; text-align: left; padding: 0; }}
-QPushButton#big:hover {{ background: #FFCC33; }}
-QPushButton#tile {{ text-align: left; min-height: 58px; border-color: {LINE}; border-radius: 8px; }}
+#rail {{ background: white; border-right: 1px solid {LINE}; }}
+#rail QPushButton {{ text-align: left; padding: 0 8px; min-height: 38px; border-color: transparent; background: transparent; font-weight: 500; }}
+#rail QPushButton:hover {{ background: {GROUND}; }}
+#rail QPushButton:checked {{ background: {PALE}; border-color: {PALE_EDGE}; font-weight: 700; }}
+#rail QPushButton:focus {{ border: 2px solid #1F6FB2; }}
+#rail QPushButton#main {{ background: {YELLOW}; border-color: {YELLOW_EDGE}; font-size: 15px; font-weight: 650; min-height: 46px; }}
+#rail QPushButton#main:hover {{ background: #FFCC33; }}
+#rail QPushButton#main:checked {{ border: 2px solid {INK}; }}
+QPushButton#drop {{ background: white; border: 3px dashed #87938D; border-radius: 14px; padding: 0; font-weight: 400; }}
+QPushButton#drop:hover {{ background: {SOFT}; border-color: {PALE_EDGE}; }}
+QPushButton#drop:focus {{ border: 3px dashed #1F6FB2; }}
+QPushButton#drop[over="true"] {{ background: {PALE}; border: 3px solid {PALE_EDGE}; }}
 QPushButton#recent {{ text-align: left; border: 0; border-top: 1px solid #E6EAE7; border-radius: 0; padding: 0; min-height: 46px; font-weight: 400; }}
 QPushButton#choice {{ text-align: left; min-height: 38px; }}
 QPushButton#choice:checked {{ background: {PALE}; border-color: {PALE_EDGE}; }}
 QToolButton {{ background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 5px 8px; }}
 QToolButton:hover {{ background: #E3E8E5; }} QToolButton:checked {{ background: {PALE}; border-color: {PALE_EDGE}; }}
 QToolButton:disabled {{ color: #7C8781; }}
-QToolButton#tab {{ border: 0; border-bottom: 3px solid transparent; border-radius: 0; font-size: 15px; padding: 0 12px; min-height: 42px; }}
+QToolButton#tab {{ border: 0; border-bottom: 3px solid transparent; border-radius: 0; font-size: 15px; padding: 0 6px; min-height: 42px; }}
 QToolButton#tab:hover {{ background: {SOFT}; }}
 QToolButton#tab:checked {{ background: transparent; border-bottom: 3px solid {PALE_EDGE}; font-weight: 700; }}
 QLineEdit, QPlainTextEdit {{ background: white; border: 1px solid #87938D; border-radius: 5px; padding: 0 8px; min-height: 32px; selection-background-color: #1F6FB2; selection-color: white; }}

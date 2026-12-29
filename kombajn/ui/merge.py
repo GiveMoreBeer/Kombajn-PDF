@@ -112,7 +112,9 @@ class MergeScreen(QWidget):
             e.acceptProposedAction()
 
     def dropEvent(self, e):
-        self.add(local_files(e.mimeData()))
+        e.acceptProposedAction()
+        files = local_files(e.mimeData())
+        QTimer.singleShot(0, lambda: self.add(files))
 
     def ask(self) -> None:
         self.add(ask_open(self, True, PDF_IMG, "Wybierz pliki do połączenia"))

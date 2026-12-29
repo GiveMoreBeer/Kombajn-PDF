@@ -16,6 +16,7 @@ class ThumbList(QListWidget):
         self.setObjectName("thumbs")
         self.worker, self.box, self.grid = worker, QSize(width, int(width * 1.36)), grid
         self.renderer, self._sizes, self._drop = None, [], None
+        self._drawn = []  # nie w danych elementów: Windows odczytuje je przy przeciąganiu
         self.setIconSize(self.box)
         self.setViewMode(QListView.ViewMode.IconMode)
         self.setFlow(QListView.Flow.LeftToRight if grid else QListView.Flow.TopToBottom)
@@ -50,8 +51,7 @@ class ThumbList(QListWidget):
             item.setSizeHint(cell)
             item.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom)
             self.addItem(item)
-        for i in range(self.count()):
-            self.item(i).setData(Qt.ItemDataRole.UserRole, None)
+        self._drawn = [False] * self.count()
         for i in keep:
             if i < self.count():
                 self.item(i).setSelected(True)
@@ -80,7 +80,7 @@ class ThumbList(QListWidget):
                     break
                 continue
             seen = True
-            if item.data(Qt.ItemDataRole.UserRole) is self.renderer:
+            if self._drawn[i]:
                 continue
             w, h = self._sizes[i]
             scale = min(self.box.width() / w, self.box.height() / h) * dpr
@@ -103,7 +103,7 @@ class ThumbList(QListWidget):
         icon.addPixmap(pm, QIcon.Mode.Selected)  # bez przyciemniania zaznaczonej strony
         item = self.item(key[2])
         item.setIcon(icon)
-        item.setData(Qt.ItemDataRole.UserRole, self.renderer)
+        self._drawn[key[2]] = True
 
     def showEvent(self, e):
         super().showEvent(e)
