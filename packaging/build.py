@@ -1,4 +1,4 @@
-"""Buduje program dla bieżącego systemu: python packaging/build.py"""
+"""Buduje program dla bieżącego systemu: python packaging/build.py [--onefile]"""
 import shutil
 import subprocess
 import sys
@@ -49,9 +49,11 @@ def licences(target: Path) -> None:
 
 def main() -> None:
     ico = make_icon()
+    single = "--onefile" in sys.argv
     sep = ";" if sys.platform == "win32" else ":"
     subprocess.run([
-        sys.executable, "-m", "PyInstaller", "--paths", str(ROOT), "--noconfirm", "--clean", "--windowed", "--name", "KombajnPDF",
+        sys.executable, "-m", "PyInstaller", "--paths", str(ROOT), "--noconfirm", "--clean", "--windowed",
+        "--onefile" if single else "--onedir", "--name", "KombajnPDF-jeden-plik" if single else "KombajnPDF",
         "--icon", str(ico), "--distpath", str(DIST), "--workpath", str(WORK), "--specpath", str(WORK),
         "--add-data", f"{ROOT / 'kombajn/fonts'}{sep}kombajn/fonts",
         "--collect-all", "pypdfium2_raw", "--collect-data", "pypdfium2", "--collect-submodules", "pyhanko",
@@ -59,7 +61,8 @@ def main() -> None:
         "--exclude-module", "tkinter", "--exclude-module", "PySide6.QtQml", "--exclude-module", "PySide6.QtQuick",
         "--exclude-module", "PySide6.QtNetwork",
         str(ROOT / "packaging/start.py")], check=True, cwd=ROOT)
-    licences(DIST / "KombajnPDF" / "licencje")
+    if not single:
+        licences(DIST / "KombajnPDF" / "licencje")
 
 
 if __name__ == "__main__":

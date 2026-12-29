@@ -34,6 +34,24 @@ jobs:
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Program nie odpowiada' }
           Get-Content selftest/wynik.txt
           if ((Get-Content selftest/wynik.txt -Raw).Trim() -ne 'OK') { exit 1 }
+      - name: Pomiar czasu uruchamiania
+        shell: pwsh
+        run: |
+          python packaging/build.py --onefile
+          foreach ($exe in 'dist/KombajnPDF/KombajnPDF.exe','dist/KombajnPDF-jeden-plik.exe') {
+            $times = 1..7 | ForEach-Object {
+              $t = Measure-Command { $p = Start-Process $exe -ArgumentList '--starttest' -PassThru; if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'Program nie odpowiada' } }
+              if ($p.ExitCode) { throw "Kod wyjścia $($p.ExitCode)" }
+              [math]::Round($t.TotalSeconds, 2)
+            }
+            "POMIAR $exe : $($times -join ' ')"
+          }
+          Get-Item dist/KombajnPDF-jeden-plik.exe | ForEach-Object { "ROZMIAR $($_.Length)" }
+      - name: Wersja przenośna
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist/przenosna | Out-Null
+          Copy-Item dist/KombajnPDF 'dist/przenosna/Kombajn PDF' -Recurse
       - name: Instalator
         shell: pwsh
         run: |
@@ -49,6 +67,11 @@ jobs:
         with:
           name: KombajnPDF-instalator
           path: dist/*-instalator.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: KombajnPDF-bez-instalacji
+          path: dist/przenosna
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()

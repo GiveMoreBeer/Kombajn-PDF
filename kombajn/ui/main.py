@@ -392,6 +392,9 @@ def run(argv=None) -> int:
     sys.excepthook = excepthook
     w = MainWindow()
     w.show()
+    if "--starttest" in argv:  # pomiar czasu: zamknij zaraz po narysowaniu okna
+        QTimer.singleShot(0, w.close)
+        return app.exec()
     files = [a for a in argv[1:] if not a.startswith("--")]
     if files:
         QTimer.singleShot(0, lambda: w.open_many(files, "--merge" in argv))
