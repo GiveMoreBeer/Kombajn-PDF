@@ -87,7 +87,7 @@ def save(p):
 
 def close_button(p):
     """Krzyżyk na zakładce."""
-    b = r.find(title(p), kinds=("TabItem",)).rectangle()
+    b = wait_for(lambda: [x for n in (title(p), "• " + title(p)) for x in r.main.descendants(title=n, control_type="TabItem")], f"zakładka {p.name}")[0].rectangle()
     r.click_at(b.right - 16, b.mid_point().y + 2)
     r.alive()
 
@@ -706,7 +706,7 @@ def main():
     global r
     exe = Path(sys.argv[1])
     command = [str(exe)] if exe.suffix == ".exe" else [sys.executable, str(exe)]
-    only = sys.argv[2:]
+    only = sys.argv[2:] or os.environ.get("TYLKO", "").split()
     r = Robot(command)
     results = []
     for fn in SCENARIOS:

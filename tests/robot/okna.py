@@ -182,8 +182,13 @@ class Robot:
         self.alive(20)
 
     def answer(self, button, title="Kombajn PDF", limit=15):
-        d = self.dialog(title, limit)
-        text = self.text_of(d)
+        def look():  # okno „Pracuję…” ma ten sam tytuł, więc szukamy tego z przyciskiem
+            for h, t, _ in self.dialogs():
+                if t == title:
+                    d = Desktop(backend="uia").window(handle=h)
+                    if d.descendants(title=button, control_type="Button"):
+                        return d, self.text_of(d)
+        d, text = wait_for(look, f"komunikat z przyciskiem „{button}”", limit)
         self.click(button, d)
         return text
 
