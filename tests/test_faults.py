@@ -65,7 +65,6 @@ def test_error_in_another_thread(app, report):  # noqa: F811
     assert report.box.isVisible()
 
 
-@pytest.mark.xdist_group("mysz")
 @pytest.mark.skipif(sys.platform != "win32", reason="prawdziwe przeciąganie sprawdzamy na Windows")
 def test_real_mouse_drag(tmp_path):
     """„stary” to poprzednia obsługa błędów, dla porównania."""
@@ -73,7 +72,6 @@ def test_real_mouse_drag(tmp_path):
     assert "KONIEC OK" in out["nowy"]
 
 
-@pytest.mark.xdist_group("mysz")
 @pytest.mark.skipif(sys.platform != "win32", reason="prawdziwe przeciąganie sprawdzamy na Windows")
 def test_real_file_drop(tmp_path):
     assert "KONIEC OK" in run_drag("pliki", tmp_path, "real_drop.py", 120)

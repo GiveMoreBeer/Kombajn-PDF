@@ -25,7 +25,8 @@ if sys.argv[1] == "zrodlo":  # osobny program, z którego przeciągamy plik
     x = Source("PLIK", None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
     x.setGeometry(0, 0, 60, 18)
     x.show()
-    QTimer.singleShot(12000, lambda: os._exit(1))
+    QTimer.singleShot(300, lambda: Path(sys.argv[2] + ".gotowe").touch())
+    QTimer.singleShot(20000, lambda: os._exit(1))
     app.exec()
 
 MOUSE = """
@@ -80,8 +81,8 @@ def step():
     c = t.mapToGlobal(t.visibleRegion().boundingRect().center())
     r = t.devicePixelRatioF()
     subprocess.Popen([sys.executable, __file__, "zrodlo", str(f)])
-    subprocess.Popen([sys.executable, "-c", "import time; time.sleep(1.5)\n" + MOUSE, "30", "9", str(int(c.x() * r)), str(int(c.y() * r))])
-    until = time.time() + 11
+    subprocess.Popen([sys.executable, "-c", f"import pathlib, time\nwhile not pathlib.Path({str(f) + '.gotowe'!r}).exists(): time.sleep(.1)\n" + MOUSE, "30", "9", str(int(c.x() * r)), str(int(c.y() * r))])
+    until = time.time() + 20
 
     def check():
         global n

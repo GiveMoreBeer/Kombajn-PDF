@@ -24,7 +24,9 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt -r requirements-build.txt
       - name: Testy
-        run: python -m pytest -q -n 4 --dist loadgroup
+        run: python -m pytest -q -n 4 -k "not test_real"
+      - name: Testy prawdziwą myszą
+        run: python -m pytest -q -k test_real
       - name: Wynik przeciągania myszą
         if: always()
         shell: pwsh
@@ -38,6 +40,16 @@ jobs:
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Program nie odpowiada' }
           Get-Content selftest/wynik.txt
           if ((Get-Content selftest/wynik.txt -Raw).Trim() -ne 'OK') { exit 1 }
+      - name: Wirtualna drukarka
+        shell: pwsh
+        run: |
+          Set-Service Spooler -StartupType Manual; Start-Service Spooler
+          Get-PrinterDriver | Select-Object Name | Out-String
+          if (-not (Get-PrinterDriver -Name 'Microsoft Print To PDF' -ErrorAction SilentlyContinue)) { Enable-WindowsOptionalFeature -Online -FeatureName Printing-PrintToPDFServices-Features -NoRestart -All | Out-String }
+          Add-PrinterPort -Name C:\wydruk.pdf
+          Add-Printer -Name 'Do pliku' -DriverName 'Microsoft Print To PDF' -PortName C:\wydruk.pdf
+          (New-Object -ComObject WScript.Network).SetDefaultPrinter('Do pliku')
+          Get-Printer | Out-String
       - name: Robot na gotowym programie
         run: |
           pip install pywinauto==0.6.9 psutil
