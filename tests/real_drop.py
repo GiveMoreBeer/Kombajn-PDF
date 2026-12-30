@@ -61,7 +61,7 @@ w.activateWindow()
 s = lambda: w.active
 PLACES = [("puste pole", lambda: w.start.drop), ("strona dokumentu", lambda: s().view.viewport()),
           ("miniatury", lambda: s().thumbs.viewport()), ("pasek funkcji", lambda: w.rail), ("panel z prawej", lambda: s().panel),
-          ("strona dokumentu drugi raz", lambda: s().view.viewport()), ("ekran dzielenia", lambda: w.split.board)]
+          ("strona dokumentu drugi raz", lambda: s().view.viewport()), ("studnia", lambda: s().grid.viewport()), ("ekran dzielenia", lambda: w.split.board)]
 bad, n = [], 0
 
 
@@ -71,8 +71,8 @@ def step():
         say("KONIEC OK" if not bad else f"NIE WCZYTANO: {bad}")
         os._exit(0)
     name, place = PLACES[n]
-    if name == "ekran dzielenia":
-        w.open_split()
+    if name != "puste pole":
+        w.open_split() if name == "ekran dzielenia" else w.show_well() if name == "studnia" else w.show_view()
         for _ in range(20):
             app.processEvents()
     f = folder / f"Plik {n}.pdf"
@@ -86,7 +86,7 @@ def step():
 
     def check():
         global n
-        ok = w.active is not None and w.active.name == f.name and f.exists()
+        ok = w.active is not None and (w.active.name == f.name or f.stem in w.active.doc.names.values()) and f.exists()
         if not ok and time.time() < until:
             return QTimer.singleShot(200, check)
         say(name, "wczytany" if ok else "NIE WCZYTANY")

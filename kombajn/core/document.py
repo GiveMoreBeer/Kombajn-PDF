@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pikepdf
 
-from . import forms
+from . import forms, well
 from .render import Renderer
 
 UNDO_STEPS = 30
@@ -61,10 +61,15 @@ class Document:
             pdf.trailer.Size = len(pdf.objects) + 1
         self.data = self._snapshot(pdf)
         self._pdf = pdf
+        self._owners: tuple = (None, [])
         self._undo: list[tuple[str, bytes]] = []
         self._redo: list[tuple[str, bytes]] = []
         self._saved: bytes | None = self.data
         self.renderer = Renderer(self.data)
+        # studnia: nazwy dołożonych plików i ich ścieżki, których zapis całości nie może nadpisać
+        self.names: dict[int, str] = {}
+        self.inputs: set[str] = set()
+        self.file_bookmarks = True
 
     @classmethod
     def open(cls, path, password: str = "") -> "Document":
@@ -135,6 +140,33 @@ class Document:
         self._swap(data, renderer)
         return result
 
+    # --- studnia --------------------------------------------------------
+    def add_files(self, sources: list[tuple[Path, pikepdf.Pdf]], at: int, base_name: str) -> int:
+        """Dokłada strony plików przed stroną `at`, jako jedną operację do cofnięcia."""
+        first = max(self.names, default=well.BASE) + 1
+        new = {first + i: path for i, (path, _) in enumerate(sources)}
+        count = self.edit("Dodanie plików", lambda p: well.add(p, list(zip(new, (s for _, s in sources))), at))
+        self.names.setdefault(well.BASE, Path(base_name).stem)
+        self.names.update({n: Path(p).stem for n, p in new.items()})
+        self.inputs |= {_key(p) for p in new.values()} | ({_key(self.path)} if self.path else set())
+        return count
+
+    @property
+    def owners(self) -> list[int | None]:
+        if self._owners[0] is not self.data:
+            self._owners = (self.data, well.owners(self._pdf))
+        return self._owners[1]
+
+    @property
+    def foreign(self) -> bool:
+        """Czy są tu strony z innego pliku niż ten, od którego zaczęto."""
+        return any(o not in (None, well.BASE) for o in self.owners)
+
+    @property
+    def needs_name(self) -> bool:
+        """Pliki źródłowe mają pozostać bez zmian, więc całość dostaje nową nazwę."""
+        return self.path is None or self.foreign and _key(self.path) in self.inputs
+
     def _swap(self, data: bytes, renderer: Renderer | None = None) -> None:
         old = self.renderer
         self.data = data
@@ -184,6 +216,9 @@ class Document:
                                      R=6, allow=self.permissions)
         buf = io.BytesIO()
         with pikepdf.open(io.BytesIO(self.data)) as pdf:
+            if self.foreign and self.file_bookmarks:
+                well.file_bookmarks(pdf, self.names)
+            well.clean(pdf)
             pdf.save(buf, compress_streams=True, encryption=enc,
                      object_stream_mode=pikepdf.ObjectStreamMode.generate)
         return buf.getvalue()
@@ -196,11 +231,16 @@ class Document:
                 raise ValueError("Wynik zapisu jest niepełny.")
         write_atomic(target, data)
         self.path, self._saved = target, self.data
+        self.inputs.discard(_key(target))
         return target
 
     def close(self) -> None:
         self.renderer.close()
         self._pdf.close()
+
+
+def _key(path) -> str:
+    return os.path.normcase(os.path.abspath(path))
 
 
 def write_atomic(target: Path, data: bytes) -> None:
@@ -225,5 +265,6 @@ def write_atomic(target: Path, data: bytes) -> None:
 
 def save_pdf(pdf: pikepdf.Pdf, path) -> None:
     buf = io.BytesIO()
+    well.clean(pdf)
     pdf.save(buf, compress_streams=True, object_stream_mode=pikepdf.ObjectStreamMode.generate)
     write_atomic(Path(path), buf.getvalue())

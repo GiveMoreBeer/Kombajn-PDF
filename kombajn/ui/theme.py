@@ -120,6 +120,10 @@ QToolTip {{ background: {INK}; color: white; border: 0; padding: 5px 7px; }}
 #bar {{ border-bottom: 1px solid {LINE}; }}
 #tools {{ background: {SOFT}; border-bottom: 1px solid {LINE}; }}
 #panel {{ border-left: 1px solid {LINE}; }}
+QWidget#files, QScrollArea#files {{ background: white; }}
+#filerow {{ background: {SOFT}; border: 1px solid {LINE}; border-radius: 6px; }}
+QPushButton#filename {{ text-align: left; border: 0; background: transparent; padding: 0 2px; min-height: 22px; }}
+QPushButton#filename:hover {{ color: #1F6FB2; }}
 #pick {{ background: white; border-top: 1px solid {LINE}; }}
 #status {{ border-top: 1px solid {LINE}; }}
 #status QLabel, #muted {{ color: {MUTED}; }}
@@ -136,6 +140,7 @@ QPushButton#primary:disabled {{ background: #EFE6C8; color: #766F57; border-colo
 #rail QPushButton {{ text-align: left; padding: 0 8px; min-height: 38px; border-color: transparent; background: transparent; font-weight: 500; }}
 #rail QPushButton:hover {{ background: {GROUND}; }}
 #rail QPushButton:checked {{ background: {PALE}; border-color: {PALE_EDGE}; font-weight: 700; }}
+#rail QPushButton:disabled {{ color: #7C8781; background: transparent; }}
 #rail QPushButton:focus {{ border: 2px solid #1F6FB2; }}
 #rail QPushButton#main {{ background: {YELLOW}; border-color: {YELLOW_EDGE}; font-size: 15px; font-weight: 650; min-height: 46px; }}
 #rail QPushButton#main:hover {{ background: #FFCC33; }}

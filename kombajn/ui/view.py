@@ -98,6 +98,7 @@ class PageView(QGraphicsView):
                 self.scene().addItem(item)
                 self.items_.append(item)
                 y += s[1] + GAP
+            self._current = min(self._current, len(sizes) - 1)
             self.scene().setSceneRect(-GAP, 0, width + 2 * GAP, y)
             if self.fit:
                 self.fit_width()

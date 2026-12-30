@@ -2,6 +2,7 @@
 
 Program na Windows do pracy z plikami PDF. Działa offline: pliki nie opuszczają komputera.
 
+- **Studnia:** kolejne pliki w jednym miejscu, składanie, zapis jako jeden PDF, wydzielanie
 - **Strony:** łączenie, dzielenie, kolejność, obracanie, kadrowanie, wstawianie, usuwanie
 - **Edycja:** tekst, obrazy, linki, zakładki, znak wodny, nagłówki i stopki, numeracja
 - **Komentarze:** zakreślenia, notatki, kształty, rysowanie, pieczątki

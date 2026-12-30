@@ -218,7 +218,14 @@ class SplitScreen(QWidget):
         self.release()
         self.doc, self.stem, self.owned, self.cuts = doc, Path(name).stem, owned, set()
         self.title.setText(f"Podziel: {name}" if len(name) < 45 else f"Podziel: {name[:42]}…")
-        self.starts = sorted({b.page for b in content.bookmarks(doc.pdf) if b.page})
+        if doc.foreign:  # studnia dzieli się z powrotem na pliki
+            own = [o for o in doc.owners]
+            for i, o in enumerate(own):
+                own[i] = o or (own[i - 1] if i else None)
+            self.starts = [i for i in range(1, len(own)) if own[i] != own[i - 1]]
+        else:
+            self.starts = sorted({b.page for b in content.bookmarks(doc.pdf) if b.page})
+        self.buttons["marks"].setText("Według plików" if doc.foreign else "Według zakładek")
         self.buttons["marks"].setEnabled(bool(self.starts))
         self.buttons["marks"].setToolTip("" if self.starts else "Ten plik nie ma zakładek")
         self.board.set_document(doc)

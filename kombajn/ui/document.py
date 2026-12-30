@@ -7,16 +7,16 @@ from pathlib import Path
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QImage, QKeySequence, QPainter, QShortcut
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QHBoxLayout, QInputDialog, QLineEdit, QMenu,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLineEdit, QMenu, QPushButton, QScrollArea,
                                QSlider, QSpinBox, QStackedWidget, QTabWidget, QToolButton, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from ..core import annots, compress, content, forms, pages, redact, sign, tools
+from ..core import annots, compress, content, forms, pages, redact, sign, tools, well
 from ..core.document import Document, Restricted, save_pdf, write_atomic
 from ..core.geometry import PageGeometry
 from . import dialogs as dlg
 from . import theme
-from .thumbs import ThumbList
+from .thumbs import ThumbList, file_color
 from .view import PageView
 from .widgets import (IMG, PDF_IMG, Colors, Flow, ask_folder, ask_open, ask_save, button, confirm, error, info, label,
                       plural, tool)
@@ -34,14 +34,15 @@ class Tool:
 
 
 TABS: list[tuple[str, list[list[Tool]]]] = [
-    ("Strony", [[
+    ("Studnia", [[
         Tool("insert", "plus", "Wstaw", "Dodaj pustą stronę, obraz lub strony z innego pliku.", words="dodaj stronę pusta"),
         Tool("delete", "trash", "Usuń", "Usuń zaznaczone strony."),
-        Tool("extract", "extract", "Wyodrębnij", "Zapisz zaznaczone strony jako nowy plik.", words="wytnij wybierz strony"),
+        Tool("extract", "extract", "Wydziel", "Zapisz zaznaczone strony jako osobny plik.", words="wyodrębnij wytnij wybierz strony"),
         Tool("rotate_left", "undo", "Obróć w lewo", "Obróć zaznaczone strony o 90° w lewo."),
         Tool("rotate", "rotate", "Obróć w prawo", "Obróć zaznaczone strony o 90° w prawo."),
         Tool("crop", "crop", "Kadruj", "Zaznacz obszar, który ma zostać widoczny.", True, "przytnij marginesy"),
-        Tool("uncrop", "fit", "Cofnij kadr", "Przywróć pełny rozmiar zaznaczonych stron.")]]),
+        Tool("uncrop", "fit", "Cofnij kadr", "Przywróć pełny rozmiar zaznaczonych stron."),
+        Tool("same_size", "width", "Jeden format", "Dopasuj wszystkie strony do formatu pierwszej strony.", words="rozmiar a4 dopasuj")]]),
     ("Edycja", [[
         Tool("text", "text", "Tekst", "Kliknij miejsce na stronie i zacznij pisać. Kliknięcie obok kończy pisanie.", True, "dodaj napis"),
         Tool("image", "image", "Obraz", "Wybierz obraz, potem ustaw go na stronie i zmień rozmiar.", words="zdjęcie logo grafika"),
@@ -77,7 +78,7 @@ TABS: list[tuple[str, list[list[Tool]]]] = [
 ]
 TOOLS = {t.id: (i, t) for i, (_, groups) in enumerate(TABS) for g in groups for t in g}
 # po tych zmianach zaznaczenia do zaczernienia wskazywałyby inne miejsca
-MOVES_PAGES = {"Zmiana kolejności stron", "Obrót", "Usunięcie stron", "Pusta strona", "Wstawienie stron", "Kadrowanie", "Cofnięcie kadru"}
+MOVES_PAGES = {"Zmiana kolejności stron", "Obrót", "Usunięcie stron", "Pusta strona", "Dodanie plików", "Jeden format", "Kadrowanie", "Cofnięcie kadru"}
 SHAPES = [("Prostokąt", "rect"), ("Elipsa", "oval"), ("Linia", "line"), ("Strzałka", "arrow")]
 STAMPS = ["ZATWIERDZONO", "OPŁACONO", "KOPIA", "PILNE", "DO POPRAWY", "POUFNE", "ZA ZGODNOŚĆ Z ORYGINAŁEM"]
 
@@ -85,7 +86,7 @@ STAMPS = ["ZATWIERDZONO", "OPŁACONO", "KOPIA", "PILNE", "DO POPRAWY", "POUFNE",
 class DocumentScreen(QWidget):
     def __init__(self, main, doc: Document, name: str):
         super().__init__()
-        self.main, self.doc, self.name = main, doc, name
+        self.main, self.doc, self.base = main, doc, name
         self.setObjectName("ground")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.tool: Tool | None = None
@@ -93,7 +94,7 @@ class DocumentScreen(QWidget):
         self.look = {"mark": dlg.MARKERS[0][1], "shape": (0.8, 0.1, 0.1), "ink": (0.1, 0.25, 0.7), "text": (0.0, 0.0, 0.0), "stamp": (0.8, 0.1, 0.1)}
         self.thick = {"shape": 2, "ink": 2}
         self.stamp_text, self.signature = STAMPS[0], None
-        self._warned_signed = False
+        self._warned_signed, self._files_at, self.view_tab = False, 0, 2
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(0)
@@ -129,7 +130,7 @@ class DocumentScreen(QWidget):
         low.setContentsMargins(8, 8, 8, 8)
         low.setSpacing(6)
         self.pick_info = label("", "", True)
-        self.pick_button = button("Wyodrębnij", "extract", lambda: self.do_extract(self.thumbs.pages()), "primary")
+        self.pick_button = button("Wydziel", "extract", lambda: self.do_extract(self.thumbs.pages()), "primary")
         low.addWidget(self.pick_info)
         low.addWidget(self.pick_button)
         self.pick_bar.hide()
@@ -158,6 +159,11 @@ class DocumentScreen(QWidget):
         self._connect()
         self.set_tab(2)
         self.refresh()
+
+    @property
+    def name(self) -> str:
+        """Nazwa na zakładce i w oknach zapisu. Całość z kilku plików nie udaje pliku źródłowego."""
+        return "Połączone.pdf" if self.doc.foreign and self.doc.needs_name else self.base
 
     # --- budowa okna ------------------------------------------------------------
     def _bar(self) -> QFrame:
@@ -227,11 +233,19 @@ class DocumentScreen(QWidget):
         row.addWidget(self.count)
         row.addSpacing(20)
         row.addWidget(self.message, 1)
-        for w in (tool("fit", "Cała strona", lambda: self.view.fit_page()), tool("width", "Dopasuj szerokość", lambda: self.view.fit_width()),
-                  tool("minus", "Pomniejsz (Ctrl+−)", lambda: self.view.set_zoom(self.view.zoom / 1.2)), self.zoom,
-                  tool("plus", "Powiększ (Ctrl++)", lambda: self.view.set_zoom(self.view.zoom * 1.2))):
+        self.view_only = [tool("fit", "Cała strona", lambda: self.view.fit_page()), tool("width", "Dopasuj szerokość", lambda: self.view.fit_width()),
+                          self.zoom, self.page_box, self.count]
+        for w in (*self.view_only[:2],
+                  tool("minus", "Pomniejsz (Ctrl+−)", lambda: self._zoom(1 / 1.2)), self.zoom,
+                  tool("plus", "Powiększ (Ctrl++)", lambda: self._zoom(1.2))):
             row.addWidget(w)
         return s
+
+    def _zoom(self, k: float) -> None:
+        if self.center.currentWidget() is self.grid:
+            self.grid.resize_box(round(self.grid.box.width() * k))
+        else:
+            self.view.set_zoom(self.view.zoom * k)
 
     def _connect(self) -> None:
         v = self.view
@@ -247,6 +261,7 @@ class DocumentScreen(QWidget):
         v.selection_changed.connect(self.show_panel)
         for lst in (self.thumbs, self.grid):
             lst.reordered.connect(self._reorder)
+            lst.files_dropped.connect(self.add_files)
             lst.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             lst.customContextMenuRequested.connect(lambda pos, w=lst: self._page_menu(w, pos))
         self.thumbs.itemClicked.connect(lambda i: i.isSelected() and self.view.go_to(self.thumbs.row(i)))
@@ -256,8 +271,8 @@ class DocumentScreen(QWidget):
         self.grid.itemDoubleClicked.connect(lambda i: (self.set_tab(2), self.view.go_to(self.grid.row(i))))
         for keys, slot in (("Ctrl+S", self.save), ("Ctrl+Shift+S", self.save_as), ("Ctrl+Z", self.undo), ("Ctrl+Y", self.redo),
                            ("Ctrl+Shift+Z", self.redo), ("Ctrl+P", self.print_), ("Ctrl+F", self.show_find), ("Escape", self.escape),
-                           ("Ctrl+C", self.copy), ("Ctrl++", lambda: v.set_zoom(v.zoom * 1.2)), ("Ctrl+=", lambda: v.set_zoom(v.zoom * 1.2)),
-                           ("Ctrl+-", lambda: v.set_zoom(v.zoom / 1.2)), ("Ctrl+0", lambda: v.set_zoom(1.0)), ("F3", lambda: self.next_hit(1))):
+                           ("Ctrl+C", self.copy), ("Ctrl++", lambda: self._zoom(1.2)), ("Ctrl+=", lambda: self._zoom(1.2)),
+                           ("Ctrl+-", lambda: self._zoom(1 / 1.2)), ("Ctrl+0", lambda: v.set_zoom(1.0)), ("F3", lambda: self.next_hit(1))):
             QShortcut(QKeySequence(keys), self, slot, context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
         d = QShortcut(QKeySequence("Delete"), self.grid, lambda: self.run_tool("delete"))
         d.setContext(Qt.ShortcutContext.WidgetShortcut)
@@ -285,7 +300,7 @@ class DocumentScreen(QWidget):
         self.b_undo.setEnabled(self.doc.undo_label is not None)
         self.b_redo.setEnabled(self.doc.redo_label is not None)
         self.b_undo.setToolTip(f"Cofnij: {self.doc.undo_label} (Ctrl+Z)" if self.doc.undo_label else "Cofnij (Ctrl+Z)")
-        self.b_save.setEnabled(self.doc.modified or self.doc.path is None)
+        self.b_save.setEnabled(self.doc.modified or self.doc.needs_name)
         if self.doc.readonly:
             self.message.setText("Autor pliku zablokował zmiany. Możesz go tylko czytać.")
         elif self.doc.repaired:
@@ -298,8 +313,9 @@ class DocumentScreen(QWidget):
             self.message.setText("")
         self.main.retitle(self)
 
-    def edit(self, what: str, fn, busy: str = "") -> bool:
+    def edit(self, what: str, fn, busy: str = "", change=None) -> bool:
         """Zmienia dokument, z możliwością cofnięcia."""
+        change = change or (lambda: self.doc.edit(what, fn))
         if self.doc.signed and not self._warned_signed:
             if not confirm(self, "Ten plik jest podpisany certyfikatem. Zmiana unieważni podpis.", "Zmień mimo to"):
                 self.refresh()
@@ -307,9 +323,9 @@ class DocumentScreen(QWidget):
             self._warned_signed = True
         try:
             if busy:
-                self._result = run_busy(self, busy, lambda: self.doc.edit(what, fn))
+                self._result = run_busy(self, busy, change)
             else:
-                self._result = self.doc.edit(what, fn)
+                self._result = change()
         except (Restricted, ValueError) as e:
             error(self, str(e))
             self.refresh()
@@ -353,6 +369,7 @@ class DocumentScreen(QWidget):
     # --- zakładki i narzędzia --------------------------------------------------------
     def set_tab(self, i: int) -> None:
         self.tab = i
+        self.view_tab = i or self.view_tab
         self.tab_group.button(i).setChecked(True)
         while self.tool_flow.count():
             old = self.tool_flow.takeAt(0).widget()
@@ -390,7 +407,10 @@ class DocumentScreen(QWidget):
         mode = t.id if t else "select"
         self._sync_look(mode)
         self.view.set_mode("select" if mode == "fill" else mode)
+        for w in self.view_only:
+            w.setVisible(not show_grid)
         self.show_panel()
+        self.main.place_changed()
 
     def _sync_look(self, mode):
         self.view.color = self.look.get(mode, self.view.color)
@@ -496,9 +516,7 @@ class DocumentScreen(QWidget):
             box.addWidget(button("Kopiuj", "copytext", self.copy))
             box.addWidget(button("Zakreśl", "mark", self._mark_selection))
         elif self.center.currentWidget() is self.grid:
-            n = len(self.grid.pages())
-            box.addWidget(label(plural(n, "zaznaczona strona", "zaznaczone strony", "zaznaczonych stron"), "h3", True))
-            box.addWidget(label("Przeciągnij strony, aby zmienić ich kolejność. Ctrl i Shift zaznaczają wiele stron.", "", True))
+            return self._well_panel(box)
         else:
             box.addWidget(label(TABS[self.tab][0], "h3"))
             box.addWidget(label("Wybierz narzędzie powyżej albo kliknij element na stronie.", "", True))
@@ -659,10 +677,128 @@ class DocumentScreen(QWidget):
         if got is blank:
             self.edit("Pusta strona", lambda p: pages.insert_blank(p, at))
         elif got is files:
-            for name in reversed(ask_open(self, True, PDF_IMG, "Wybierz pliki do wstawienia")):
-                src = self.main.load_source(name)
-                if src:
-                    self.edit("Wstawienie stron", lambda p: pages.insert_pdf(p, src, at), "Wstawiam strony…")
+            self.ask_files(at)
+
+    # --- studnia ------------------------------------------------------------------------------
+    def ask_files(self, at=None) -> None:
+        self.add_files(ask_open(self, True, PDF_IMG, "Dodaj pliki do studni"), at)
+
+    def add_files(self, names, at=None) -> bool:
+        """Dokłada pliki przed stroną `at`, a bez niej na końcu."""
+        if not names:
+            return False
+        if self.doc.readonly:
+            error(self, "Autor tego pliku zablokował zmiany, więc nie można nic do niego dołożyć. Otwórz pliki przyciskiem „+”.")
+            return False
+        sources = [(Path(n), src) for n in names if (src := self.main.load_source(n)) is not None]
+        if not sources:
+            return False
+        at = self.doc.page_count if at is None else at
+        count = sum(len(src.pages) for _, src in sources)
+        if not self.edit("Dodanie plików", None, "Dodaję pliki…", lambda: self.doc.add_files(sources, at, self.base)):
+            return False
+        self.set_tab(0)
+        self.grid.select([at])
+        self.grid.scrollToItem(self.grid.item(at))
+        self.message.setText(f"Dodano {plural(count, 'stronę', 'strony', 'stron')}. Ctrl+Z cofa.")
+        return True
+
+    def do_same_size(self):
+        size = PageGeometry.of(self.doc.pdf.pages[0]).size
+        self.edit("Jeden format", lambda p: tools.fit_pages(p, size), "Dopasowuję strony…")
+
+    def _file_list(self) -> list[tuple[int, list[int]]]:
+        """Pliki w kolejności pierwszego wystąpienia, z numerami stron."""
+        out = {}
+        for i, o in enumerate(self.doc.owners):
+            if o:
+                out.setdefault(o, []).append(i)
+        return list(out.items())
+
+    def move_file(self, number, step) -> None:
+        order = [n for n, _ in self._file_list()]
+        i = order.index(number)
+        if 0 <= i + step < len(order):
+            order.insert(i + step, order.pop(i))
+            new = well.order_by_files(self.doc.owners, order)
+            if self.edit("Zmiana kolejności stron", lambda p: pages.reorder(p, new)):
+                self.grid.select([k for k, o in enumerate(self.doc.owners) if o == number])
+
+    def remove_file(self, number) -> None:
+        which = [i for i, o in enumerate(self.doc.owners) if o == number]
+        self.do_delete(which)
+
+    def _well_panel(self, box) -> None:
+        n, files = len(self.grid.pages()), self._file_list() if self.doc.foreign else []
+        title = f"{plural(len(files), 'plik', 'pliki', 'plików')}, " if files else ""
+        box.addWidget(label(title + plural(self.doc.page_count, "strona", "strony", "stron"), "h3", True))
+        if files:
+            host = QWidget()
+            host.setObjectName("files")
+            col = QVBoxLayout(host)
+            col.setContentsMargins(0, 0, 6, 0)
+            col.setSpacing(8)
+            for k, (number, own) in enumerate(files):
+                col.addWidget(self._file_row(number, own, k > 0, k < len(files) - 1))
+            col.addStretch()
+            area = QScrollArea()
+            area.setObjectName("files")
+            area.setWidgetResizable(True)
+            area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            area.setWidget(host)
+            area.verticalScrollBar().rangeChanged.connect(lambda *_: area.verticalScrollBar().setValue(self._files_at))
+            area.verticalScrollBar().sliderMoved.connect(lambda v: setattr(self, "_files_at", v))
+            box.addWidget(area, 1)
+        box.addWidget(button("Dodaj pliki", "plus", self.ask_files))
+        if n:
+            pick = button(f"Wydziel zaznaczone ({n})", "extract", lambda: self.do_extract(self.grid.pages()))
+            pick.setToolTip("Zapisz zaznaczone strony jako osobny PDF. W studni też zostaną.")
+            box.addWidget(pick)
+        if not files:
+            box.addWidget(label("Upuść kolejne pliki między strony albo gdziekolwiek, żeby dodać je na końcu. "
+                                "Ctrl i Shift zaznaczają wiele stron.", "muted", True))
+            box.addStretch()
+        else:
+            marks = QCheckBox("Zakładka dla każdego pliku")
+            marks.setChecked(self.doc.file_bookmarks)
+            marks.toggled.connect(lambda on: setattr(self.doc, "file_bookmarks", on))
+            box.addWidget(marks)
+        save = button("Zapisz jako jeden PDF" if files else "Zapisz", "save", self.save, "primary", 48)
+        save.setEnabled(self.doc.modified or self.doc.needs_name)
+        box.addWidget(save)
+
+    def _file_row(self, number, own, up, down) -> QFrame:
+        row = QFrame()
+        row.setObjectName("filerow")
+        grid = QGridLayout(row)
+        grid.setContentsMargins(8, 6, 4, 4)
+        grid.setHorizontalSpacing(2)
+        grid.setVerticalSpacing(0)
+        swatch = QFrame()
+        swatch.setFixedSize(8, 34)
+        swatch.setStyleSheet(f"background:{file_color(number).name()};border-radius:2px")
+        grid.addWidget(swatch, 0, 0, 2, 1)
+        grid.setColumnMinimumWidth(0, 14)
+        name = self.doc.names.get(number, "Plik")
+        pick = QPushButton()
+        pick.setObjectName("filename")
+        pick.setText(self.fontMetrics().elidedText(name, Qt.TextElideMode.ElideMiddle, 140).replace("&", "&&"))
+        pick.setToolTip(f"{name}\nKliknij, żeby zaznaczyć strony tego pliku.")
+        pick.setAccessibleName(f"Zaznacz strony: {name}")
+        pick.clicked.connect(lambda: (self.grid.select(own), self.grid.scrollToItem(self.grid.item(own[0]))))
+        grid.addWidget(pick, 0, 1, 1, 5)
+        grid.addWidget(label(plural(len(own), "strona", "strony", "stron"), "muted"), 1, 1)
+        grid.setColumnStretch(1, 1)
+        for c, (ic, tip, slot, on) in enumerate((("up", "Przesuń plik wyżej", lambda: self.move_file(number, -1), up),
+                                                 ("down", "Przesuń plik niżej", lambda: self.move_file(number, 1), down),
+                                                 ("x", "Usuń plik ze studni", lambda: self.remove_file(number), True))):
+            b = tool(ic, tip, slot)
+            b.setIconSize(QSize(16, 16))
+            b.setFixedSize(28, 26)
+            b.setStyleSheet("padding:0")
+            b.setEnabled(on)
+            grid.addWidget(b, 1, 2 + c)
+        return row
 
     def do_uncrop(self):
         which = self.selected_pages()
@@ -915,7 +1051,7 @@ class DocumentScreen(QWidget):
     # --- plik ----------------------------------------------------------------------------------------------
     def save(self) -> bool:
         self.view.close_editor(True)
-        if self.doc.path is None:
+        if self.doc.needs_name:  # pliki źródłowe pozostają bez zmian
             return self.save_as()
         return self._write(self.doc.path)
 
@@ -935,9 +1071,11 @@ class DocumentScreen(QWidget):
         except Exception as e:
             error(self, f"Nie udało się zapisać pliku. Poprzednia wersja jest nienaruszona.\n\n{e}")
             return False
-        self.name = Path(path).name
+        self.base = Path(path).name
         self.main.saved(path)
         self.update_state()
+        self.show_panel()
+        self.message.setText(f"Zapisano: {self.base}")
         return True
 
     def can_close(self) -> bool:

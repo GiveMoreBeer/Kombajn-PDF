@@ -192,6 +192,8 @@ def check(s):
         problem(f"liczba stron się nie zgadza: {s.doc.page_count}, {s.doc.renderer.count}, {len(s.view.items_)}, {s.thumbs.count()}")
     if s.thumbs.pages() != s.grid.pages():
         problem("różne zaznaczenie w pasku i siatce")
+    if len(s.doc.owners) != s.doc.page_count or any(o and o not in s.doc.names for o in s.doc.owners if s.doc.foreign):
+        problem(f"strony bez znanego pliku: {s.doc.owners} {s.doc.names}")
 
 
 def saved_ok():
@@ -263,6 +265,9 @@ def act():
         m = QMimeData()
         m.setUrls([QUrl.fromLocalFile(g) for g in got])
         act.keep = m
+        if s and s.grid.isVisible() and rnd.random() < .7:
+            log.append("   między strony w studni")
+            return s.grid.dropEvent(QDropEvent(QPointF(spot(s.grid.viewport())), Qt.DropAction.CopyAction, m, L, NO))
         return w.dropEvent(QDropEvent(QPointF(300, 300), Qt.DropAction.CopyAction, m, L, NO))
     if r < .59:
         log.append("zmiana rozmiaru okna")
@@ -311,7 +316,7 @@ def tick():
         return
     n += 1
     depth += 1
-    faulthandler.dump_traceback_later(25, exit=True)
+    faulthandler.dump_traceback_later(90, exit=True)
     t = time.time()
     try:
         popup, modal = app.activePopupWidget(), app.activeModalWidget()

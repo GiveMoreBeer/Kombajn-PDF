@@ -15,10 +15,9 @@ from ..core.document import Document, PasswordNeeded, Restricted, save_pdf
 from . import dialogs as dlg
 from . import faults, theme
 from .document import TOOLS, DocumentScreen
-from .merge import MergeScreen
 from .split import SplitScreen
 from .start import Rail, StartScreen, add_recent
-from .widgets import IMG, accept_copy, ask_open, ask_save, error, info, local_files, plural, settings, tool
+from .widgets import IMG, PDF_IMG, accept_copy, natural, ask_open, ask_save, error, info, local_files, plural, settings, tool
 from .worker import RenderWorker, run_busy
 
 ABOUT = f"""Kombajn PDF {__version__}
@@ -53,7 +52,7 @@ class MainWindow(QMainWindow):
         logo = QPushButton(" Kombajn PDF")
         logo.setObjectName("logo")
         logo.setIcon(theme.app_icon())
-        logo.setToolTip("Wczytaj plik")
+        logo.setToolTip("Nowa studnia albo osobny plik")
         logo.clicked.connect(self.show_start)
         row.addWidget(logo)
         self.tabs = QTabBar()
@@ -64,7 +63,7 @@ class MainWindow(QMainWindow):
         self.tabs.currentChanged.connect(self._tab_changed)
         self.tabs.tabBarClicked.connect(self._tab_changed)
         row.addWidget(self.tabs, 0, Qt.AlignmentFlag.AlignBottom)
-        self.b_new = tool("plus", "Wczytaj kolejny plik", self.show_start)
+        self.b_new = tool("plus", "Nowa studnia albo osobny plik", self.show_start)
         self.b_new.setIcon(theme.icon("plus", 20, "#FFFFFF"))
         self.b_new.setStyleSheet("QToolButton:hover{background:#34403A}")
         row.addWidget(self.b_new)
@@ -89,8 +88,8 @@ class MainWindow(QMainWindow):
         middle.addWidget(self.stack, 1)
         box.addLayout(middle, 1)
         self.setCentralWidget(host)
-        self.start, self.merge, self.split = StartScreen(self), MergeScreen(self), SplitScreen(self)
-        for w in (self.start, self.merge, self.split):
+        self.start, self.split = StartScreen(self), SplitScreen(self)
+        for w in (self.start, self.split):
             self.stack.addWidget(w)
         self._finder()
         for keys, slot in (("Ctrl+O", self.ask_open), ("Ctrl+K", self.finder.setFocus), ("Ctrl+W", lambda: self.close_tab(self.tabs.currentIndex()))):
@@ -103,9 +102,9 @@ class MainWindow(QMainWindow):
     # --- wyszukiwarka funkcji -------------------------------------------------
     def _finder(self):
         self._finding = False
-        self.actions_ = {"Połącz pliki": self.open_merge, "Podziel plik": self.open_split, "Otwórz plik": self.ask_open,
+        self.actions_ = {"Dodaj pliki do studni": self.ask_add, "Podziel plik": self.open_split, "Otwórz plik": self.ask_open,
                          "Obrazy na PDF": lambda: self.start_task("images_to_pdf")}
-        words = {"Połącz pliki": "scal złącz merge", "Podziel plik": "potnij rozdziel split", "Otwórz plik": "", "Obrazy na PDF": "zdjęcia jpg png skan"}
+        words = {"Dodaj pliki do studni": "połącz scal złącz merge", "Podziel plik": "potnij rozdziel split", "Otwórz plik": "", "Obrazy na PDF": "zdjęcia jpg png skan"}
         for tid, (tab, t) in TOOLS.items():
             self.actions_[t.name] = lambda tid=tid: self.start_task(tid)
             words[t.name] = t.words + " " + t.hint
@@ -161,7 +160,7 @@ class MainWindow(QMainWindow):
     def show_start(self) -> None:
         """Zakładka z dużym polem na plik. Wczytany plik zajmuje jej miejsce."""
         if self.start not in self._in_tabs():
-            self._add_tab(self.tabs.count(), self.start, "Wczytaj plik")
+            self._add_tab(self.tabs.count(), self.start, "Studnia")
         self.start.refresh()
         self.show_screen(self.start)
 
@@ -170,12 +169,31 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentWidget(s)
         self._screen_changed()
 
-    def show_work(self) -> None:
-        self._tab_changed(self.tabs.currentIndex())
+    def show_well(self) -> None:
+        s = self.active
+        if s is None:
+            return self.show_start()
+        self.show_screen(s)
+        s.set_tab(0)
+
+    def show_view(self) -> None:
+        s = self.active
+        if s is not None:
+            page = s.grid.pages()
+            self.show_screen(s)
+            s.set_tab(s.view_tab)
+            if page:
+                s.view.go_to(page[0])
+
+    def place_changed(self) -> None:
+        w = self.stack.currentWidget()
+        s = self.active
+        self.rail.places["view"].setEnabled(s is not None)
+        self.rail.mark("split" if w is self.split else
+                       "view" if s is not None and s.center.currentWidget() is s.view else "well")
 
     def _screen_changed(self) -> None:
-        w = self.stack.currentWidget()
-        self.rail.mark("merge" if w is self.merge else "split" if w is self.split else "work")
+        self.place_changed()
         alone = self._in_tabs() == [self.start]
         if self.start in self._in_tabs():
             x = self.tabs.tabButton(self._in_tabs().index(self.start), QTabBar.ButtonPosition.RightSide)
@@ -247,13 +265,28 @@ class MainWindow(QMainWindow):
         return self._load(path, lambda pw: tools.load_as_pdf(path, pw))
 
     def ask_open(self) -> None:
-        for p in ask_open(self, True):
-            self.open_file(p)
+        self.open_new(ask_open(self, True, PDF_IMG))
 
-    def open_file(self, path) -> DocumentScreen | None:
+    def ask_add(self) -> None:
+        s = self.active
+        if s is None:
+            return self.ask_open()
+        self.show_well()
+        s.ask_files()
+
+    def open_new(self, files) -> DocumentScreen | None:
+        """Pierwszy plik zaczyna nową studnię, następne do niej trafiają."""
+        s, rest = None, list(files)
+        while rest and s is None:
+            s = self.open_file(rest.pop(0), well=True)
+        if s and rest:
+            s.add_files(rest)
+        return s
+
+    def open_file(self, path, well=False) -> DocumentScreen | None:
         path = Path(path)
         for s in self.documents():
-            if s.doc.path and s.doc.path.resolve() == path.resolve():
+            if s.doc.path and not s.doc.needs_name and s.doc.path.resolve() == path.resolve():
                 if s.doc.modified:
                     self.show_screen(s)
                     return s
@@ -282,21 +315,15 @@ class MainWindow(QMainWindow):
             self.tabs.removeTab(i + 1)
         self.retitle(s)
         self.show_screen(s)
-        s.view.setFocus()
+        if well:
+            s.set_tab(0)
+        (s.grid if well else s.view).setFocus()
         return s
 
     def saved(self, path) -> None:
         add_recent(path)
 
     # --- zadania --------------------------------------------------------------------
-    def open_merge(self, screen=None) -> None:
-        screen = screen or self.active
-        self.stack.setCurrentWidget(self.merge)
-        if screen is not None and not self.merge.sources:
-            self.merge.add_document(screen.doc, screen.name)
-        elif screen is None and not self.merge.sources:
-            self.merge.ask()
-
     def open_split(self, screen=None, ask=False) -> None:
         if screen is None and not ask:
             screen = self.active
@@ -333,10 +360,7 @@ class MainWindow(QMainWindow):
             names = ask_open(self, True, IMG, "Wybierz obrazy")
             if not names:
                 return
-            if len(names) > 1:
-                self.stack.setCurrentWidget(self.merge)
-                return self.merge.add(names)
-            self.open_file(names[0])
+            self.open_new(names)
             return
         s = self.active
         if s is not None:
@@ -350,7 +374,7 @@ class MainWindow(QMainWindow):
             return s.do_extract()
         if task == "extract":
             s.set_tab(0)
-            s.message.setText("Zaznacz strony, a potem kliknij Wyodrębnij.")
+            s.message.setText("Zaznacz strony, a potem kliknij Wydziel.")
             if s.doc.page_count > 1 and len(s.grid.pages()) <= 1:
                 return
         s.run_tool(task)
@@ -359,26 +383,34 @@ class MainWindow(QMainWindow):
     def dragEnterEvent(self, e):
         if e.mimeData().hasUrls() and local_files(e.mimeData()) and not QApplication.activeModalWidget():
             self.start.highlight(True)
+            if self.screen_:
+                self.screen_.message.setText("Upuść, żeby dodać na końcu studni. Na pasku zakładek: otwórz osobno.")
             e.acceptProposedAction()
 
     def dragLeaveEvent(self, e):
         self.start.highlight(False)
+        if self.screen_:
+            self.screen_.update_state()
 
     def dropEvent(self, e):
         self.start.highlight(False)
         files = local_files(e.mimeData())
         accept_copy(e)
-        QTimer.singleShot(0, lambda: self.open_many(files))
+        apart = e.position().y() < self.centralWidget().layout().itemAt(0).widget().height()  # pasek zakładek
+        QTimer.singleShot(0, lambda: self.open_many(files, apart))
 
-    def open_many(self, files, merge=False) -> None:
-        if len(files) == 1 and not merge:
-            splitting = self.stack.currentWidget() is self.split
-            s = self.open_file(files[0])
-            if s and splitting:
+    def open_many(self, files, apart=False) -> None:
+        """Pliki upuszczone na okno: do otwartej studni albo do nowej."""
+        files = sorted(files, key=natural)  # Eksplorator podaje je w przypadkowej kolejności
+        s = self.active
+        if self.stack.currentWidget() is self.split:
+            s = self.open_new(files)
+            if s:
                 self.open_split(s)
-        elif files:
-            self.stack.setCurrentWidget(self.merge)
-            self.merge.add(files)
+        elif s is not None and not apart and not s.doc.readonly:
+            s.add_files(files)
+        else:
+            self.open_new(files)
 
     def closeEvent(self, e):
         for s in list(self.documents()):
@@ -458,5 +490,5 @@ def run(argv=None) -> int:
         return app.exec()
     files = [a for a in argv[1:] if not a.startswith("--")]
     if files:
-        QTimer.singleShot(0, lambda: w.open_many(files, "--merge" in argv))
+        QTimer.singleShot(0, lambda: w.open_new(files) if len(files) > 1 or "--merge" in argv else w.open_file(files[0]))
     return app.exec()

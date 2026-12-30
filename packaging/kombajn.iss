@@ -40,7 +40,7 @@ Source: "..\dist\KombajnPDF\*"; DestDir: "{app}"; Flags: ignoreversion recursesu
 Name: "{autoprograms}\Kombajn PDF"; Filename: "{app}\KombajnPDF.exe"
 Name: "{autodesktop}\Kombajn PDF"; Filename: "{app}\KombajnPDF.exe"; Tasks: desktopicon
 ; prawy klik na kilku plikach > Wyślij do
-Name: "{usersendto}\Połącz w Kombajn PDF"; Filename: "{app}\KombajnPDF.exe"; Parameters: "--merge"
+Name: "{usersendto}\Złóż w Kombajn PDF"; Filename: "{app}\KombajnPDF.exe"; Parameters: "--merge"
 
 [Registry]
 ; pozycja w „Otwórz za pomocą”, bez zmiany programu domyślnego

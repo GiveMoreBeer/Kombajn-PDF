@@ -1,4 +1,4 @@
-"""Pierwsza zakładka z polem na plik oraz stały pasek najważniejszych funkcji."""
+"""Pusta studnia z polem na pliki oraz stały pasek najważniejszych funkcji."""
 from __future__ import annotations
 
 import os
@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushBu
 from . import theme
 from .widgets import button, label, settings
 
-TASKS = [("extract", "Wyodrębnij strony", "extract"), ("zip", "Kompresuj", "compress"), ("topdf", "Obrazy na PDF", "images_to_pdf"),
+TASKS = [("extract", "Wydziel strony", "extract"), ("zip", "Kompresuj", "compress"), ("topdf", "Obrazy na PDF", "images_to_pdf"),
          ("toimg", "PDF na obrazy", "to_images"), ("form", "Wypełnij formularz", "fill"), ("sign", "Podpisz", "sign"),
          ("redact", "Zaczernij dane", "redact"), ("batch", "Wiele plików", "batch")]
 
@@ -64,8 +64,8 @@ class Rail(QFrame):
         box.setSpacing(4)
         self.group = QButtonGroup(self)
         self.places = {}
-        for key, text, ic, slot, name in (("work", "Dokument", "home", main.show_work, ""),
-                                          ("merge", "Połącz pliki", "merge", main.open_merge, "main"),
+        for key, text, ic, slot, name in (("well", "Studnia", "merge", main.show_well, "main"),
+                                          ("view", "Podgląd stron", "copytext", main.show_view, ""),
                                           ("split", "Podziel plik", "split", main.open_split, "main")):
             b = button(text, ic, None, name)
             b.setCheckable(True)
@@ -98,7 +98,7 @@ class StartScreen(QWidget):
         box.setSpacing(18)
         self.drop = QPushButton()
         self.drop.setObjectName("drop")
-        self.drop.setAccessibleName("Przeciągnij tu plik PDF albo kliknij, żeby go wybrać")
+        self.drop.setAccessibleName("Wrzuć tu pliki PDF albo kliknij, żeby je wybrać")
         self.drop.setCursor(Qt.CursorShape.PointingHandCursor)
         self.drop.clicked.connect(lambda: main.ask_open())
         self.drop.setMinimumHeight(260)
@@ -110,8 +110,8 @@ class StartScreen(QWidget):
         pic.setPixmap(theme.pixmap("open", 84, theme.MUTED))
         pic.setAlignment(Qt.AlignmentFlag.AlignCenter)
         d.addWidget(pic)
-        for text, name in (("Przeciągnij tu plik PDF", "h1"), ("albo kliknij, żeby go wybrać", ""),
-                           ("Kilka plików upuszczonych naraz trafi do łączenia.", "muted")):
+        for text, name in (("Wrzuć tu pliki PDF", "h1"), ("albo kliknij, żeby je wybrać", ""),
+                           ("Możesz dokładać kolejne, układać strony i zapisać całość jako jeden PDF.", "muted")):
             t = label(text, name)
             t.setAlignment(Qt.AlignmentFlag.AlignCenter)
             d.addWidget(t)

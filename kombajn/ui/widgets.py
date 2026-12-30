@@ -1,6 +1,7 @@
 """Drobne wspólne elementy."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QRect, QSettings, QSize, Qt
@@ -121,6 +122,11 @@ def local_files(mime) -> list[str]:
     from ..core.tools import IMAGES
     names = [u.toLocalFile() for u in mime.urls() if u.isLocalFile()]
     return [n for n in names if Path(n).suffix.lower() in (".pdf", *IMAGES)]
+
+
+def natural(path) -> list:
+    """Skan 2 przed Skan 10."""
+    return [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in re.split(r"(\d+)", Path(path).name.casefold()) if x]
 
 
 def accept_copy(e) -> None:

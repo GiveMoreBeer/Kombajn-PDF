@@ -15,7 +15,7 @@ from test_more import make_p12
 from kombajn.core import annots, content, forms
 from kombajn.core.document import Document
 from kombajn.core.geometry import PageGeometry
-from kombajn.ui import dialogs, document, main, merge, split, theme, view, widgets
+from kombajn.ui import dialogs, document, main, split, theme, view, widgets
 
 
 @pytest.fixture(scope="session")
@@ -31,7 +31,7 @@ def app():
 def win(app, tmp_path, monkeypatch):
     QSettings.setPath(QSettings.Format.NativeFormat, QSettings.Scope.UserScope, str(tmp_path / "cfg"))
     shown = []
-    for m in (document, main, merge, split, dialogs):
+    for m in (document, main, split, dialogs):
         for name in ("error", "info"):
             if hasattr(m, name):
                 monkeypatch.setattr(m, name, lambda p, t, n=name: shown.append((n, t)))
@@ -220,14 +220,15 @@ def test_certificate(win, tmp_path, monkeypatch):
     assert len(win.documents()) == 2 and win.screen_.doc.signed and not win.shown
 
 
-def test_merge_and_split(win, tmp_path, monkeypatch):
+def test_well_and_split(win, tmp_path, monkeypatch):
     s = open_(win, tmp_path)
     (tmp_path / "Drugi.pdf").write_bytes(make_pdf(2, "Drugi"))
-    win.open_merge(s)
-    win.merge.add([str(tmp_path / "Drugi.pdf")])
-    win.merge.move(1, 0)
-    monkeypatch.setattr(merge, "ask_save", lambda *a: str(tmp_path / "Razem.pdf"))
-    win.merge.run()
+    before = s.doc.path.read_bytes()
+    s.add_files([str(tmp_path / "Drugi.pdf")])
+    s.move_file(2, -1)
+    monkeypatch.setattr(document, "ask_save", lambda *a: str(tmp_path / "Razem.pdf"))
+    assert s.save()
+    assert (tmp_path / "Plik.pdf").read_bytes() == before
     new = win.screen_
     assert new.name == "Razem.pdf" and new.doc.page_count == 5 and "Drugi 1" in new.doc.renderer.text(0)
     win.open_split(new)

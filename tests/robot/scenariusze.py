@@ -60,6 +60,7 @@ def open_(p, ok=True):
     r.file_dialog(p)
     if ok:
         r.find(title(p), kinds=("TabItem",), limit=20)
+        r.click("Podgląd stron")
         time.sleep(0.5)
 
 
@@ -133,7 +134,7 @@ def explorer(folder, names):
 @scenario
 def otwieranie_przez_klikniecie_w_pole():
     p = copy("zwykly")
-    m = r.find("Przeciągnij tu plik PDF albo kliknij, żeby go wybrać").rectangle().mid_point()
+    m = r.find("Wrzuć tu pliki PDF albo kliknij, żeby je wybrać").rectangle().mid_point()
     r.click_at(m.x, m.y)
     r.file_dialog(None)
     r.no_dialog()
@@ -151,35 +152,46 @@ def przeciaganie_z_eksploratora():
     shutil.copy(files["jedna"], c)
     w, items = explorer(a.parent, [a.name, b.name, c.name])
     try:
-        for i, p, spot in ((items[0], a, (800, 560)), (items[1], b, (720, 560)), (items[2], c, (90, 560))):
+        for i, spot, state in ((items[0], (800, 560), a.name), (items[1], (720, 560), "2 pliki, 6 stron"), (items[2], (90, 560), "3 pliki, 7 stron")):
             m = i.rectangle()
             r.drag((m.left + 30, m.mid_point().y), spot, steps=25, hold=0.4)
-            r.find(p.name, kinds=("TabItem",), limit=15)
+            r.find(state, kinds=("TabItem", "Text"), limit=15)
             time.sleep(0.6)
         assert (a.parent / "Pierwszy ą.pdf").exists() and (a.parent / b.name).exists(), "Eksplorator przeniósł oryginał"
-        # dwa zaznaczone naraz: do łączenia
+        # dwa zaznaczone naraz, przed stronę 4
         x = items[0].rectangle()
         r.click_at(x.left + 30, x.mid_point().y)
         send_keys("{VK_CONTROL down}")
         y = items[1].rectangle()
         r.click_at(y.left + 30, y.mid_point().y)
         send_keys("{VK_CONTROL up}")
-        r.drag((y.left + 30, y.mid_point().y), (720, 560), steps=25, hold=0.4)
-        r.find("Połącz 2 pliki (6 stron)", limit=15)
+        m = r.find("Siatka stron").rectangle()
+        r.click_at(m.right - 40, m.bottom - 12)
+        r.keys("^{HOME}", 0.5)
+        four = r.find("4", r.find("Siatka stron"), kinds=("ListItem",)).rectangle()
+        print("   strona 4:", four, flush=True)
+        r.drag((y.left + 30, y.mid_point().y), (four.left + 20, max(four.top + 20, min(four.mid_point().y, four.bottom - 20))), steps=25, hold=0.4)
+        r.find("5 plików, 13 stron", limit=15)
     finally:
         w.close()
     r.front()
-    r.click("Wyczyść")
-    r.click("Dokument")
-    for n in (a.name, b.name, c.name):
-        close(Path(n))
+    r.keys("^s")
+    out = OUT / "Z Eksploratora.pdf"
+    r.file_dialog(out)
+    r.find(out.name, kinds=("TabItem",), limit=20)
+    d = Document.open(out)
+    n, marks = d.page_count, [(x.title, x.page) for x in content.bookmarks(d.pdf) if x.title in (a.stem, b.stem, c.stem)]
+    d.close()
+    assert n == 13 and [t for t, _ in marks] == [a.stem, b.stem, a.stem, b.stem, c.stem] and [k for _, k in marks][1:3] == [3, 5], (n, marks)
+    assert Document.open(a).page_count == 4, "zmieniony plik źródłowy"
+    close(out)
 
 
 @scenario
 def strony():
     p = copy("zwykly")
     open_(p)
-    tab("Strony")
+    tab("Studnia")
     r.click("1", r.find("Siatka stron"), kinds=("ListItem",))
     tool("Obróć w prawo")
     r.keys("^z")
@@ -218,7 +230,7 @@ def zmiana_kolejnosci_mysza():
 def kadrowanie():
     p = copy("zwykly")
     open_(p)
-    tab("Strony")
+    tab("Studnia")
     tool("Kadruj")
     r.drag(r.at(.3, .3), r.at(.6, .6))
     d = r.dialog("Kadrowanie")
@@ -250,7 +262,7 @@ def wyodrebnianie_z_ctrl():
     send_keys("{VK_CONTROL down}")
     r.click_at(one.mid_point().x, max(one.top + 20, one.mid_point().y))
     send_keys("{VK_CONTROL up}")
-    tool_ = r.find("Wyodrębnij", kinds=("Button",))
+    tool_ = r.find("Wydziel", kinds=("Button",))
     m = tool_.rectangle().mid_point()
     r.click_at(m.x, m.y)
     out = OUT / "Strony 1 i 3.pdf"
@@ -560,16 +572,14 @@ def wiele_plikow():
 
 @scenario
 def laczenie():
-    r.click("Połącz pliki")
-    if r.dialogs():
-        r.file_dialog(None)
-    for k in ("zwykly", "zdjecie", "obrocony"):
+    open_(files["zwykly"])
+    r.click("Studnia")
+    for k, state in (("zdjecie", "2 pliki, 5 stron"), ("obrocony", "3 pliki, 8 stron")):
         r.click("Dodaj pliki")
         r.file_dialog(files[k])
-    r.find("Połącz 3 pliki (8 stron)", limit=15)
-    row = [x for x in r.main.descendants(control_type="List") if x.is_visible() and x.rectangle().width() > 300][0].rectangle()
-    r.click_at(row.right - 5 - 12 - 38 * 2 - 12 * 2 - 19, row.top + 5 + 102 * 2 + 46)  # strzałka w górę przy trzecim pliku
-    r.click("Połącz 3 pliki (8 stron)")
+        r.find(state, kinds=("Text",), limit=15)
+    r.click("Przesuń plik wyżej", nr=2)
+    r.click("Zapisz jako jeden PDF")
     out = OUT / "Połączone ąę.pdf"
     r.file_dialog(out)
     r.find(out.name, kinds=("TabItem",), limit=20)
@@ -596,7 +606,7 @@ def dzielenie():
     r.answer("Zamknij")
     r.no_dialog()
     assert len(list(OUT.glob("Do podziału - część *.pdf"))) == 6, list(OUT.glob("Do*"))
-    r.click("Dokument")
+    r.click("Podgląd stron")
     close(p)
 
 
@@ -650,7 +660,7 @@ def drukowanie():
 def niecierpliwe_klikanie():
     p = copy("zwykly")
     open_(p)
-    for name in ("Strony", "Edycja", "Komentarze", "Formularz", "Podpis i ochrona", "Narzędzia") * 2:
+    for name in ("Studnia", "Edycja", "Komentarze", "Formularz", "Podpis i ochrona", "Narzędzia") * 2:
         m = r.find(name, kinds=("Button", "CheckBox", "RadioButton")).rectangle().mid_point()
         r.click_at(m.x, m.y, double=True)
     tab("Komentarze")
@@ -675,7 +685,7 @@ def zamykanie_bez_zapisu():
     p, q = copy("zwykly", "Zmieniony.pdf"), copy("jedna", "Bez zmian.pdf")
     open_(q)
     open_(p)
-    tab("Strony")
+    tab("Studnia")
     tool("Obróć w prawo")
     close_button(p)
     r.answer("Anuluj")
@@ -687,7 +697,7 @@ def zamykanie_bez_zapisu():
     assert d.pdf.pages[0].rotation == 90
     d.close()
     r.find("Bez zmian.pdf", kinds=("TabItem",))
-    tab("Strony")
+    tab("Studnia")
     tool("Obróć w prawo")
     import win32con
     import win32gui
@@ -709,7 +719,7 @@ def zamykanie_bez_zapisu():
 def kolejnosc_w_siatce_i_na_liscie():
     p = copy("zwykly")
     open_(p)
-    tab("Strony")
+    tab("Studnia")
     grid = r.find("Siatka stron")
     one, two = (r.find(k, grid, kinds=("ListItem",)).rectangle() for k in "12")
     r.drag((one.mid_point().x, one.mid_point().y), (two.right - 25, two.mid_point().y), steps=25, hold=0.3)
@@ -717,13 +727,11 @@ def kolejnosc_w_siatce_i_na_liscie():
     got = [d.renderer.text(i)[:8] for i in range(4)]
     d.close()
     assert got == ["Strona 2", "Strona 1", "Strona 3", "Strona 4"], got
-    r.click("Połącz pliki")
     r.click("Dodaj pliki")
     r.file_dialog(files["jedna"])
-    r.find("Połącz 2 pliki (5 stron)", limit=15)
-    row = [x for x in r.main.descendants(control_type="List") if x.is_visible() and x.rectangle().width() > 300][0].rectangle()
-    r.drag((row.left + 200, row.top + 50), (row.left + 200, row.top + 180), steps=25, hold=0.3)
-    r.click("Połącz 2 pliki (5 stron)")
+    r.find("2 pliki, 5 stron", kinds=("Text",), limit=15)
+    r.click("Przesuń plik niżej", nr=0)
+    r.keys("^s")
     out = OUT / "Odwrotnie.pdf"
     r.file_dialog(out)
     r.find(out.name, kinds=("TabItem",), limit=20)
@@ -732,7 +740,60 @@ def kolejnosc_w_siatce_i_na_liscie():
     d.close()
     assert marks == [files["jedna"].stem, p.stem], marks
     close(out)
-    close(p)
+
+
+@scenario
+def studnia_od_poczatku_do_konca():
+    """Kolejne pliki, wycięcie, tekst na stronie, wydzielenie zaznaczonych, zapis całości, praca dalej."""
+    a, b, c = copy("zwykly", "Umowa.pdf"), copy("jedna", "Aneks.pdf"), copy("formularz", "Wniosek.pdf")
+    before = [p.read_bytes() for p in (a, b, c)]
+    open_(a)
+    r.click("Studnia")
+    for p, state in ((b, "2 pliki, 5 stron"), (c, "3 pliki, 7 stron")):
+        r.click("Dodaj pliki")
+        r.file_dialog(p)
+        r.find(state, kinds=("Text",), limit=15)
+    grid = lambda: r.find("Siatka stron")
+    r.click("Zaznacz strony: Umowa")
+    r.keys("^{HOME}", 0.4)
+    r.click("2", grid(), kinds=("ListItem",))
+    r.keys("{DEL}", 0.6)
+    r.find("3 pliki, 6 stron", kinds=("Text",))
+    r.click("Zaznacz strony: Aneks")
+    r.click("Wydziel zaznaczone (1)")
+    part = OUT / "Sam aneks.pdf"
+    r.file_dialog(part)
+    r.answer("OK")
+    r.click("Zaznacz strony: Umowa")
+    r.click("Podgląd stron")
+    tab("Edycja")
+    tool("Tekst")
+    r.click_at(*r.at(.4, .5))
+    r.write("Dopisane w studni")
+    r.click("Studnia")
+    r.click("Zapisz jako jeden PDF")
+    out = OUT / "Całość.pdf"
+    r.file_dialog(out)
+    r.find(out.name, kinds=("TabItem",), limit=20)
+    r.keys("^z", 0.6)  # po zapisie można pracować dalej
+    r.keys("^y", 0.6)
+    save_again = r.find("Zapisz jako jeden PDF")
+    if save_again.is_enabled():
+        r.click("Zapisz jako jeden PDF")
+    r.no_dialog()
+    d = Document.open(out)
+    marks = [x.title for x in content.bookmarks(d.pdf) if x.title in ("Umowa", "Aneks", "Wniosek")]
+    texts = [x.text for n in range(d.page_count) for x in annots.list_annots(d.pdf, n) if x.kind == "FreeText"]
+    fields = [f.name for n in range(d.page_count) for f in forms.list_fields(d.pdf, n)]
+    left = [k for p in d.pdf.pages for k in p.obj.keys() if "Kombajn" in k]
+    n = d.page_count
+    d.close()
+    assert n == 6 and marks == ["Umowa", "Aneks", "Wniosek"] and texts == ["Dopisane w studni"] and fields and not left, (n, marks, texts, fields, left)
+    d = Document.open(part)
+    assert d.page_count == 1
+    d.close()
+    assert before == [p.read_bytes() for p in (a, b, c)], "zmieniony plik źródłowy"
+    close(out)
 
 
 @scenario
@@ -747,7 +808,7 @@ def nozyczki():
     r.answer("Zamknij")
     n = [len(pikepdf.open(f).pages) for f in sorted(OUT.glob("Nożyczki - część *.pdf"))]
     assert n == [1, 3], n
-    r.click("Dokument")
+    r.click("Podgląd stron")
     close(p)
 
 
@@ -789,7 +850,7 @@ def pola_formularza_i_tekst():
 def plik_zajety_przez_inny_program():
     p = copy("zwykly")
     open_(p)
-    tab("Strony")
+    tab("Studnia")
     tool("Obróć w prawo")
     with open(p, "rb"):  # tak trzyma plik np. Acrobat
         r.keys("^s", 0.6)
