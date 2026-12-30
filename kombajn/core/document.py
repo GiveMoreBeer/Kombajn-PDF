@@ -43,6 +43,7 @@ class Document:
         self.encrypted = False
         self.permissions = pikepdf.Permissions()
         self.readonly = False
+        self.busy = False  # trwa zmiana, być może w innym wątku
         self.can_print = self.can_copy = True
         try:
             pdf = pikepdf.open(io.BytesIO(data), password=password)
@@ -54,8 +55,12 @@ class Document:
         self.signed = forms.has_signature(pdf)
         if pdf.is_encrypted:
             self._read_security(pdf, data, password)
-        self._pdf = pdf
+        # plik ucięty, np. przy pobieraniu: bez /Size zapisany wynik nie dałby się otworzyć
+        self.repaired = "/Size" not in pdf.trailer
+        if self.repaired:
+            pdf.trailer.Size = len(pdf.objects) + 1
         self.data = self._snapshot(pdf)
+        self._pdf = pdf
         self._undo: list[tuple[str, bytes]] = []
         self._redo: list[tuple[str, bytes]] = []
         self._saved: bytes | None = self.data
@@ -108,6 +113,13 @@ class Document:
         """Wykonuje fn(pdf). Przy błędzie dokument wraca do poprzedniego stanu."""
         if self.readonly:
             raise Restricted("Autor pliku zablokował zmiany. Otwórz go ponownie z hasłem właściciela.")
+        self.busy = True
+        try:
+            return self._edit(label, fn)
+        finally:
+            self.busy = False
+
+    def _edit(self, label: str, fn):
         try:
             result = fn(self._pdf)
             data = self._snapshot(self._pdf)
@@ -178,7 +190,11 @@ class Document:
 
     def save(self, path=None) -> Path:
         target = Path(path or self.path)
-        write_atomic(target, self.to_bytes())
+        data = self.to_bytes()
+        with pikepdf.open(io.BytesIO(data), password=self.password_owner if self.encrypted else "") as check:
+            if len(check.pages) != self.page_count:  # nigdy nie zastępujemy dobrego pliku zepsutym
+                raise ValueError("Wynik zapisu jest niepełny.")
+        write_atomic(target, data)
         self.path, self._saved = target, self.data
         return target
 
@@ -196,7 +212,7 @@ def write_atomic(target: Path, data: bytes) -> None:
             fh.write(data)
             fh.flush()
             os.fsync(fh.fileno())
-        if target.exists():
+        if os.name == "posix" and target.exists():
             os.chmod(tmp, target.stat().st_mode & 0o777)
         os.replace(tmp, target)
     except BaseException:

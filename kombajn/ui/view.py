@@ -80,6 +80,7 @@ class PageView(QGraphicsView):
     # --- dokument ---------------------------------------------------------
     def set_document(self, doc) -> None:
         self.close_editor(False)
+        self._drag = None
         self.worker.cancel(self)
         self.doc, self.renderer = doc, doc.renderer
         self.annots.clear()
@@ -110,11 +111,15 @@ class PageView(QGraphicsView):
     def page_annots(self, n) -> list:
         if n >= len(self.items_):
             return []
+        if n not in self.annots and self.doc.busy:
+            return []
         if n not in self.annots:
             self.annots[n] = annots.list_annots(self.doc.pdf, n)
         return self.annots[n]
 
     def page_fields(self, n) -> list:
+        if n not in self.fields and self.doc.busy:
+            return []
         if n not in self.fields:
             self.fields[n] = forms.list_fields(self.doc.pdf, n)
         return self.fields[n]

@@ -36,7 +36,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("Kombajn PDF")
         self.setAcceptDrops(True)
-        self.setMinimumSize(1050, 640)
+        self.setMinimumSize(1050, 600)
         self.resize(1280, 860)
         self.worker = RenderWorker(self)
         self.worker.start()
@@ -102,6 +102,7 @@ class MainWindow(QMainWindow):
 
     # --- wyszukiwarka funkcji -------------------------------------------------
     def _finder(self):
+        self._finding = False
         self.actions_ = {"Połącz pliki": self.open_merge, "Podziel plik": self.open_split, "Otwórz plik": self.ask_open,
                          "Obrazy na PDF": lambda: self.start_task("images_to_pdf")}
         words = {"Połącz pliki": "scal złącz merge", "Podziel plik": "potnij rozdziel split", "Otwórz plik": "", "Obrazy na PDF": "zdjęcia jpg png skan"}
@@ -119,6 +120,10 @@ class MainWindow(QMainWindow):
         self.finder.returnPressed.connect(lambda: c.completionCount() and self.finder.text() and self._found(c.currentCompletion()))
 
     def _found(self, row):
+        if self._finding:  # Enter na liście zgłasza się dwa razy
+            return
+        self._finding = True
+        QTimer.singleShot(0, lambda: setattr(self, "_finding", False))
         fn = self.actions_.get(row.split("  ·  ")[0])
         QTimer.singleShot(0, self.finder.clear)
         if fn:
@@ -352,7 +357,7 @@ class MainWindow(QMainWindow):
 
     # --- przeciąganie plików na okno ---------------------------------------------------
     def dragEnterEvent(self, e):
-        if e.mimeData().hasUrls() and local_files(e.mimeData()):
+        if e.mimeData().hasUrls() and local_files(e.mimeData()) and not QApplication.activeModalWidget():
             self.start.highlight(True)
             e.acceptProposedAction()
 

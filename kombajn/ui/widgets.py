@@ -45,7 +45,7 @@ def tool(icon, tip, slot=None, text="") -> QToolButton:
     b.setIcon(theme.icon(icon))
     b.setIconSize(QSize(20, 20))
     b.setToolTip(tip)
-    b.setAccessibleName(tip)
+    b.setAccessibleName(text or tip)
     if text:
         b.setText(" " + text)
         b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -59,7 +59,7 @@ def folder() -> str:
 
 
 def remember(path) -> None:
-    settings().setValue("folder", str(Path(path).parent if Path(path).suffix else path))
+    settings().setValue("folder", str(path if Path(path).is_dir() else Path(path).parent))
 
 
 def ask_open(parent, many=False, flt=PDF, title="Otwórz") -> list[str]:
@@ -77,8 +77,10 @@ def ask_save(parent, name: str, flt=PDF, title="Zapisz jako") -> str:
     path, _ = QFileDialog.getSaveFileName(parent, title, str(Path(folder()) / name), flt)
     if path:
         ext = flt[flt.index("*.") + 1:].split(")")[0].split()[0]
-        if not Path(path).suffix:
+        if Path(path).suffix.lower() != ext:  # także „Umowa nr 1.2”
             path += ext
+            if Path(path).exists() and not confirm(parent, f"Plik {Path(path).name} już istnieje. Zastąpić go?", "Zastąp"):
+                return ""
         remember(path)
     return path
 

@@ -1,6 +1,9 @@
 """Pierwsza zakładka z polem na plik oraz stały pasek najważniejszych funkcji."""
 from __future__ import annotations
 
+import os
+import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -21,8 +24,27 @@ def recent() -> list[str]:
 
 
 def add_recent(path) -> None:
-    path = str(Path(path).resolve())
+    path = os.path.abspath(path)
     settings().setValue("recent", [path, *[p for p in recent() if p != path]][:12])
+
+
+def recent_files(limit=4) -> list[tuple[Path, float]]:
+    """Istniejące pliki z datą zmiany. Odłączony dysk sieciowy nie może wstrzymać startu programu."""
+    found = {}
+
+    def look(p):
+        try:
+            found[p] = p.stat().st_mtime
+        except OSError:
+            pass
+    paths = [Path(p) for p in recent()]
+    threads = [threading.Thread(target=look, args=(p,), daemon=True) for p in paths]
+    for t in threads:
+        t.start()
+    end = time.monotonic() + 0.4
+    for t in threads:
+        t.join(max(0, end - time.monotonic()))
+    return [(p, found[p]) for p in paths if p in found][:limit]
 
 
 def see_through(w: QWidget) -> None:
@@ -114,11 +136,11 @@ class StartScreen(QWidget):
             if w:
                 w.hide()
                 w.deleteLater()
-        files = [Path(p) for p in recent() if Path(p).exists()][:4]
+        files = recent_files()
         self.card.setVisible(bool(files))
         self.list.addWidget(label("Ostatnie pliki", "h3"))
         self.list.addSpacing(6)
-        for p in files:
+        for p, changed in files:
             b = button("", "", lambda p=p: self.main.open_file(p), "recent")
             b.setAccessibleName(p.name)
             b.setToolTip(str(p))
@@ -126,7 +148,7 @@ class StartScreen(QWidget):
             row.setContentsMargins(4, 0, 4, 0)
             name = label(p.name)
             name.setStyleSheet("font-weight:600")
-            when = datetime.fromtimestamp(p.stat().st_mtime).strftime("%d.%m.%Y, %H:%M")
+            when = datetime.fromtimestamp(changed).strftime("%d.%m.%Y, %H:%M")
             row.addWidget(name, 1)
             row.addWidget(label(p.parent.name, "muted"))
             row.addSpacing(16)

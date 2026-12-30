@@ -63,7 +63,7 @@ TABS: list[tuple[str, list[list[Tool]]]] = [
         Tool("field_choice", "list", "Lista", "Przeciągnij, aby narysować listę.", True, "rozwijana")], [
         Tool("flatten", "flat", "Spłaszcz", "Zamień pola i komentarze na zwykłą treść strony.")]]),
     ("Podpis i ochrona", [[
-        Tool("sign", "sign", "Podpis odręczny", "Kliknij miejsce, w którym ma stanąć podpis.", words="podpisz"),
+        Tool("sign", "sign", "Podpis odręczny", "Narysuj podpis, a potem ustaw go na stronie.", words="podpisz"),
         Tool("cert", "cert", "Podpis certyfikatem", "Zaznacz miejsce na podpis. Potrzebny jest plik .p12 lub .pfx.", True, "elektroniczny kwalifikowany")], [
         Tool("password", "lock", "Hasło", "Zaszyfruj plik hasłem.", words="szyfrowanie zabezpiecz"),
         Tool("redact", "redact", "Zaczernij", "Zaznacz dane, które mają trwale zniknąć, a potem zastosuj.", True, "anonimizacja rodo cenzura"),
@@ -76,6 +76,8 @@ TABS: list[tuple[str, list[list[Tool]]]] = [
         Tool("batch", "batch", "Wiele plików", "Wykonaj tę samą operację na wielu plikach.", words="seryjna wsadowa")]]),
 ]
 TOOLS = {t.id: (i, t) for i, (_, groups) in enumerate(TABS) for g in groups for t in g}
+# po tych zmianach zaznaczenia do zaczernienia wskazywałyby inne miejsca
+MOVES_PAGES = {"Zmiana kolejności stron", "Obrót", "Usunięcie stron", "Pusta strona", "Wstawienie stron", "Kadrowanie", "Cofnięcie kadru"}
 SHAPES = [("Prostokąt", "rect"), ("Elipsa", "oval"), ("Linia", "line"), ("Strzałka", "arrow")]
 STAMPS = ["ZATWIERDZONO", "OPŁACONO", "KOPIA", "PILNE", "DO POPRAWY", "POUFNE", "ZA ZGODNOŚĆ Z ORYGINAŁEM"]
 
@@ -138,6 +140,9 @@ class DocumentScreen(QWidget):
         self.center = QStackedWidget()
         self.view = PageView(main.worker)
         self.grid = ThumbList(main.worker, 140, True)
+        self.view.setAccessibleName("Podgląd dokumentu")
+        self.thumbs.setAccessibleName("Miniatury")
+        self.grid.setAccessibleName("Siatka stron")
         self.center.addWidget(self.view)
         self.center.addWidget(self.grid)
         middle.addWidget(self.center, 1)
@@ -283,6 +288,8 @@ class DocumentScreen(QWidget):
         self.b_save.setEnabled(self.doc.modified or self.doc.path is None)
         if self.doc.readonly:
             self.message.setText("Autor pliku zablokował zmiany. Możesz go tylko czytać.")
+        elif self.doc.repaired:
+            self.message.setText("Plik był uszkodzony. Pokazuję strony, które udało się odzyskać.")
         elif self.doc.encrypted:
             self.message.setText("Plik z hasłem")
         elif self.doc.signed:
@@ -311,22 +318,29 @@ class DocumentScreen(QWidget):
             error(self, f"Nie udało się wykonać operacji „{what}”. Dokument pozostał bez zmian.\n\n{e}")
             self.refresh()
             return False
+        if what in MOVES_PAGES:
+            self.view.marks.clear()
         self.refresh()
         return True
 
     def undo(self) -> None:
         self.view.close_editor(False)
+        self.view.marks.clear()
         if self.doc.undo_label:
             self.doc.undo()
             self.refresh()
 
     def redo(self) -> None:
+        self.view.close_editor(False)
+        self.view.marks.clear()
         if self.doc.redo_label:
             self.doc.redo()
             self.refresh()
 
     def escape(self) -> None:
-        if self.find.isVisible():
+        if self.view._editor:  # Esc porzuca wpisywany tekst
+            self.view.close_editor(False)
+        elif self.find.isVisible():
             self.hide_find()
         elif self.view.marks:
             self.set_tool(None)
@@ -593,7 +607,7 @@ class DocumentScreen(QWidget):
 
     # --- strony -----------------------------------------------------------------------------
     def _reorder(self, order):
-        moved = self.sender().pages()
+        moved = self.thumbs.pages()
         if self.edit("Zmiana kolejności stron", lambda p: pages.reorder(p, order)):
             self.grid.select([order.index(i) for i in moved])
 
