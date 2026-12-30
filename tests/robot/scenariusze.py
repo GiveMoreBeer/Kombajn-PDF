@@ -838,13 +838,18 @@ def wyszukiwarka_ostatnie_i_przewijanie():
 def wydruk_do_pdf():
     import win32con
     import win32gui
+    import win32print
+    print("   drukarki:", [x[2] for x in win32print.EnumPrinters(6)], "domyślna:", win32print.GetDefaultPrinter(), flush=True)
     p = copy("zwykly")
     open_(p)
     r.keys("^p", 1.5)
     h = wait_for(lambda: r.dialogs()[0], "okno drukowania", 20)[0]
     win32gui.PostMessage(win32gui.GetDlgItem(h, 1), win32con.BM_CLICK, 0, 0)
     out = OUT / "Wydruk.pdf"
-    time.sleep(2)
+    time.sleep(3)
+    everything = []
+    win32gui.EnumWindows(lambda w, _: everything.append((win32gui.GetWindowText(w), win32gui.GetClassName(w))) if win32gui.IsWindowVisible(w) else None, None)
+    print("   okna w systemie:", everything, flush=True)
     r.file_dialog(out)
     wait_for(lambda: out.exists() and out.stat().st_size > 5000, "wydruk", 40)
     r.no_dialog(30)

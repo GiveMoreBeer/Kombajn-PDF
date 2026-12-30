@@ -38,6 +38,10 @@ jobs:
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Program nie odpowiada' }
           Get-Content selftest/wynik.txt
           if ((Get-Content selftest/wynik.txt -Raw).Trim() -ne 'OK') { exit 1 }
+      - name: Robot na gotowym programie
+        run: |
+          pip install pywinauto==0.6.9 psutil
+          python tests/robot/scenariusze.py dist/KombajnPDF/KombajnPDF.exe
       - name: Pomiar czasu uruchamiania
         shell: pwsh
         run: |
