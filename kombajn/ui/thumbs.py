@@ -30,6 +30,7 @@ class ThumbList(QListWidget):
         self.setDragEnabled(True)
         watch(self)
         self.setAcceptDrops(True)
+        self.viewport().setAcceptDrops(True)  # setMovement(Static) to wyłącza i stron nie dało się przestawić myszą
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.verticalScrollBar().setSingleStep(30)
         self._timer = QTimer(self, singleShot=True, interval=40)

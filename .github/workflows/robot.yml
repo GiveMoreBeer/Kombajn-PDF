@@ -26,4 +26,4 @@ jobs:
       - run: pip install -r requirements-dev.txt pywinauto==0.6.9 psutil
       - run: python tests/robot/kolejnosc.py
       - name: Wszystkie funkcje prawdziwą myszą i klawiaturą
-        run: python tests/robot/scenariusze.py packaging/start.py zmiana_kolejnosci_mysza narzedzia zamykanie_bez_zapisu
+        run: python tests/robot/scenariusze.py packaging/start.py

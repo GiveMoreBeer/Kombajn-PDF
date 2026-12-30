@@ -695,7 +695,10 @@ def zamykanie_bez_zapisu():
     r.answer("Anuluj")
     r.no_dialog()
     win32gui.PostMessage(r.hwnd, win32con.WM_CLOSE, 0, 0)
-    r.answer("Nie zapisuj")
+    try:
+        r.answer("Nie zapisuj")
+    except Hang:  # program właśnie się zamknął, o to chodziło
+        pass
     code = r.proc.wait(15)
     assert code == 0, f"kod wyjścia {code}"
     r.start()

@@ -27,7 +27,7 @@ def test_page_thumbnails_can_be_dragged(win, tmp_path):  # noqa: F811
     for lst, tab in ((s.thumbs, 2), (s.grid, 0)):
         s.set_tab(tab)
         wait(400)
-        assert all(lst._drawn)
+        assert all(lst._drawn) and lst.viewport().acceptDrops()
         lst.select([0, 2])
         mime = lst.mimeData(lst.selectedItems())
         for f in mime.formats():
