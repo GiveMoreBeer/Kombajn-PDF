@@ -705,6 +705,169 @@ def zamykanie_bez_zapisu():
     r.find("Bez zmian.pdf", kinds=("Button",))  # ostatnie pliki
 
 
+@scenario
+def kolejnosc_w_siatce_i_na_liscie():
+    p = copy("zwykly")
+    open_(p)
+    tab("Strony")
+    grid = r.find("Siatka stron")
+    one, two = (r.find(k, grid, kinds=("ListItem",)).rectangle() for k in "12")
+    r.drag((one.mid_point().x, one.mid_point().y), (two.right - 25, two.mid_point().y), steps=25, hold=0.3)
+    d = save(p)
+    got = [d.renderer.text(i)[:8] for i in range(4)]
+    d.close()
+    assert got == ["Strona 2", "Strona 1", "Strona 3", "Strona 4"], got
+    r.click("Połącz pliki")
+    r.click("Dodaj pliki")
+    r.file_dialog(files["jedna"])
+    r.find("Połącz 2 pliki (5 stron)", limit=15)
+    row = [x for x in r.main.descendants(control_type="List") if x.is_visible() and x.rectangle().width() > 300][0].rectangle()
+    r.drag((row.left + 200, row.top + 50), (row.left + 200, row.top + 180), steps=25, hold=0.3)
+    r.click("Połącz 2 pliki (5 stron)")
+    out = OUT / "Odwrotnie.pdf"
+    r.file_dialog(out)
+    r.find(out.name, kinds=("TabItem",), limit=20)
+    d = Document.open(out)
+    marks = [b.title for b in content.bookmarks(d.pdf)]
+    d.close()
+    assert marks == [files["jedna"].stem, p.stem], marks
+    close(out)
+    close(p)
+
+
+@scenario
+def nozyczki():
+    p = copy("zwykly", "Nożyczki.pdf")
+    open_(p)
+    r.click("Podziel plik")
+    b = r.find("Strony dokumentu. Strzałki wybierają miejsce, spacja dodaje lub usuwa cięcie.").rectangle()
+    r.click_at(b.left + 18 + 124 + 5 + 16, b.top + 18 + 97)  # między stroną 1 i 2
+    r.click("Zapisz 2 pliki")
+    r.file_dialog(OUT)
+    r.answer("Zamknij")
+    n = [len(pikepdf.open(f).pages) for f in sorted(OUT.glob("Nożyczki - część *.pdf"))]
+    assert n == [1, 3], n
+    r.click("Dokument")
+    close(p)
+
+
+@scenario
+def pola_formularza_i_tekst():
+    p = copy("zwykly")
+    open_(p)
+    tab("Formularz")
+    tool("Pole wyboru")
+    r.click_at(*r.at(.3, .5))
+    r.click("Dodaj", r.dialog("Pole wyboru"))
+    r.no_dialog()
+    tool("Lista")
+    r.drag(r.at(.3, .6), r.at(.6, .65))
+    d = r.dialog("Lista")
+    r.click("Dodaj", d)
+    r.answer("OK")
+    m = field(d, "Odpowiedzi").rectangle().mid_point()
+    r.click_at(m.x, m.y)
+    r.write("Łódź")
+    send_keys("{ENTER}")
+    r.write("Kraków")
+    r.click("Dodaj", d)
+    r.no_dialog()
+    d = save(p)
+    got = [f.kind for f in forms.list_fields(d.pdf, 0)]
+    d.close()
+    assert got == ["check", "choice"], got
+    tab("Narzędzia")
+    tool("Wyciągnij tekst")
+    out = OUT / "Tekst.txt"
+    r.file_dialog(out)
+    wait_for(out.exists, "plik tekstowy")
+    assert "zażółć gęślą jaźń" in out.read_text(encoding="utf-8-sig")
+    close(p)
+
+
+@scenario
+def plik_zajety_przez_inny_program():
+    p = copy("zwykly")
+    open_(p)
+    tab("Strony")
+    tool("Obróć w prawo")
+    with open(p, "rb"):  # tak trzyma plik np. Acrobat
+        r.keys("^s", 0.6)
+        assert "Nie można zapisać" in r.answer("OK")
+        out = OUT / "Zapisany obok.pdf"
+        r.keys("^+s")
+        r.file_dialog(out)
+        wait_for(out.exists, "zapis obok")
+    r.no_dialog()
+    d = Document.open(out)
+    assert d.pdf.pages[0].rotation == 90
+    d.close()
+    d = Document.open(p)
+    assert d.pdf.pages[0].rotation == 0
+    d.close()
+    assert not list(p.parent.glob(".kombajn-*"))
+    close(out)
+
+
+@scenario
+def wyszukiwarka_ostatnie_i_przewijanie():
+    import pywinauto.mouse as m
+    p = copy("zwykly", "Ostatnio otwarty.pdf")
+    open_(p)
+    x, y = r.at(.5, .5)
+    m.scroll(coords=(x, y), wheel_dist=-20)
+    time.sleep(0.5)
+    r.alive()
+    send_keys("{VK_CONTROL down}")
+    m.scroll(coords=(x, y), wheel_dist=3)
+    send_keys("{VK_CONTROL up}")
+    time.sleep(0.5)
+    r.keys("^k")
+    r.write("wodny")
+    time.sleep(0.6)
+    r.keys("{DOWN}{ENTER}", 0.6)
+    r.click("Anuluj", r.dialog("Znak wodny"))
+    r.no_dialog()
+    close(p)
+    r.click(p.name, kinds=("Button",))
+    r.find(p.name, kinds=("TabItem",), limit=15)
+    close(p)
+
+
+@scenario
+def wydruk_do_pdf():
+    import win32con
+    import win32gui
+    p = copy("zwykly")
+    open_(p)
+    r.keys("^p", 1.5)
+    h = wait_for(lambda: r.dialogs()[0], "okno drukowania", 20)[0]
+    win32gui.PostMessage(win32gui.GetDlgItem(h, 1), win32con.BM_CLICK, 0, 0)
+    out = OUT / "Wydruk.pdf"
+    time.sleep(2)
+    r.file_dialog(out)
+    wait_for(lambda: out.exists() and out.stat().st_size > 5000, "wydruk", 40)
+    r.no_dialog(30)
+    d = Document.open(out)
+    n, dark = d.page_count, d.renderer.bitmap(0, 1)[:, :, 0].min()
+    d.close()
+    assert n == 4 and dark < 120, (n, dark)
+    close(p)
+
+
+@scenario
+def otwieranie_z_systemu():
+    """Dwuklik w plik PDF uruchamia program z jego ścieżką."""
+    global r
+    p = copy("zwykly", "Z pulpitu – ŁÓDŹ.pdf")
+    first, r = r, Robot([*r.command, str(p)])
+    try:
+        r.find(p.name, kinds=("TabItem",), limit=20)
+    finally:
+        r.kill()
+        r = first
+
+
 def main():
     global r
     exe = Path(sys.argv[1])
