@@ -58,6 +58,7 @@ def test_saved_result(full, tmp_path):
     assert [(b.title, b.page, [(c.title, c.page) for c in b.children]) for b in marks] == [
         ("C", 0, [("C 1", 0)]), ("A", 1, [("A 1", 1), ("A 2", 5)]), ("B", 2, [("B 1", 2), ("B 2", 3), ("B 3", 4)])]
     assert sum(len(forms.list_fields(raw, i)) for i in range(6)) == 10  # oba formularze
+    raw.close()  # Windows nie pozwala zastąpić otwartego pliku
     full.file_bookmarks = False
     full.save()
     assert len(content.bookmarks(pikepdf.open(tmp_path / "Razem.pdf"))) == 6
