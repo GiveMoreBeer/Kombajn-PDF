@@ -158,7 +158,7 @@ def przeciaganie_z_eksploratora():
             r.find(state, kinds=("TabItem", "Text"), limit=15)
             time.sleep(0.6)
         assert (a.parent / "Pierwszy ą.pdf").exists() and (a.parent / b.name).exists(), "Eksplorator przeniósł oryginał"
-        # dwa zaznaczone naraz, przed stronę 4
+        # dwa zaznaczone naraz, przed stronę 3 (wcześniejsze zasłania Eksplorator)
         x = items[0].rectangle()
         r.click_at(x.left + 30, x.mid_point().y)
         send_keys("{VK_CONTROL down}")
@@ -168,9 +168,9 @@ def przeciaganie_z_eksploratora():
         m = r.find("Siatka stron").rectangle()
         r.click_at(m.right - 40, m.bottom - 12)
         r.keys("^{HOME}", 0.5)
-        four = r.find("4", r.find("Siatka stron"), kinds=("ListItem",)).rectangle()
-        print("   strona 4:", four, flush=True)
-        r.drag((y.left + 30, y.mid_point().y), (four.left + 20, max(four.top + 20, min(four.mid_point().y, four.bottom - 20))), steps=25, hold=0.4)
+        page = r.find("3", r.find("Siatka stron"), kinds=("ListItem",)).rectangle()
+        assert page.left + 40 > 565, page
+        r.drag((y.left + 30, y.mid_point().y), (page.left + 40, page.mid_point().y), steps=25, hold=0.4)
         r.find("5 plików, 13 stron", limit=15)
     finally:
         w.close()
@@ -182,7 +182,7 @@ def przeciaganie_z_eksploratora():
     d = Document.open(out)
     n, marks = d.page_count, [(x.title, x.page) for x in content.bookmarks(d.pdf) if x.title in (a.stem, b.stem, c.stem)]
     d.close()
-    assert n == 13 and [t for t, _ in marks] == [a.stem, b.stem, a.stem, b.stem, c.stem] and [k for _, k in marks][1:3] == [3, 5], (n, marks)
+    assert n == 13 and [t for t, _ in marks] == [a.stem, b.stem, a.stem, b.stem, c.stem] and [k for _, k in marks][1:3] == [2, 4], (n, marks)
     assert Document.open(a).page_count == 4, "zmieniony plik źródłowy"
     close(out)
 
@@ -205,10 +205,17 @@ def strony():
     r.file_dialog(files["zdjecie"])
     r.click("4", r.find("Siatka stron"), kinds=("ListItem",))
     tool("Usuń")
-    d = save(p)
+    r.keys("^s")  # doszły strony z innego pliku, więc całość dostaje nową nazwę
+    out = OUT / "Po wstawieniu.pdf"
+    r.file_dialog(out)
+    r.find(out.name, kinds=("TabItem",), limit=20)
+    d = Document.open(p)
+    assert d.page_count == 4, "zmieniony plik źródłowy"
+    d.close()
+    d = Document.open(out)
     assert d.page_count == 5 and d.pdf.pages[0].rotation == 90, (d.page_count, d.pdf.pages[0].rotation)
     d.close()
-    close(p)
+    close(out)
 
 
 @scenario
