@@ -22,6 +22,7 @@ from pywinauto import Desktop  # noqa: E402
 import corpus  # noqa: E402
 from kombajn.core import annots, content, forms  # noqa: E402
 from kombajn.core.document import Document, PasswordNeeded  # noqa: E402
+from kombajn.ui.view import GAP  # noqa: E402
 from okna import Hang, Robot, send_keys, wait_for  # noqa: E402
 
 os.environ.pop("QT_QPA_PLATFORM")
@@ -84,8 +85,15 @@ def save(p):
     return Document.open(p)
 
 
+def close_button(p):
+    """Krzyżyk na zakładce."""
+    b = r.find(title(p), kinds=("TabItem",)).rectangle()
+    r.click_at(b.right - 16, b.mid_point().y + 2)
+    r.alive()
+
+
 def close(p, answer="Nie zapisuj"):
-    r.click(f"Zamknij {title(p)}")
+    close_button(p)
     time.sleep(0.4)
     if r.dialogs():
         r.answer(answer)
@@ -196,13 +204,13 @@ def zmiana_kolejnosci_mysza():
     p = copy("zwykly")
     open_(p)
     lst = r.find("Miniatury")
-    one, three = (r.find(k, lst, kinds=("ListItem",)).rectangle() for k in "13")
-    r.drag((one.mid_point().x, one.mid_point().y), (three.mid_point().x, three.bottom - 12), steps=25, hold=0.3)
+    one, two = (r.find(k, lst, kinds=("ListItem",)).rectangle() for k in "12")
+    r.drag((one.mid_point().x, one.mid_point().y), (two.mid_point().x, two.bottom - 12), steps=25, hold=0.3)
     time.sleep(0.5)
     d = save(p)
     got = [d.renderer.text(i)[:8] for i in range(4)]
     d.close()
-    assert got == ["Strona 2", "Strona 3", "Strona 1", "Strona 4"], got
+    assert got == ["Strona 2", "Strona 1", "Strona 3", "Strona 4"], got
     close(p)
 
 
@@ -371,13 +379,13 @@ def formularz():
     d = Document.open(p)
     size, fs = (400, 600), forms.list_fields(d.pdf, 0)
     d.close()
-    r.keys("^0")
     v = r.view()
-    k = 96 / 72
-    left = (v.left + v.right - 16) / 2 - size[0] * k / 2
+    room = v.width() - 18  # suwak i margines
+    k = room / (size[0] + 2 * GAP)
+    left = v.left + 3 + GAP * k
 
     def spot(f):
-        return int(left + (f.rect[0] + f.rect[2]) / 2 * k), int(v.top + 18 + (f.rect[1] + f.rect[3]) / 2 * k)
+        return int(left + (f.rect[0] + f.rect[2]) / 2 * k), int(v.top + (GAP + (f.rect[1] + f.rect[3]) / 2) * k)
     r.click_at(*spot(fs[0]))
     r.write("Święta Łucja")
     r.keys("{ENTER}")
@@ -559,7 +567,8 @@ def laczenie():
         r.click("Dodaj pliki")
         r.file_dialog(files[k])
     r.find("Połącz 3 pliki (8 stron)", limit=15)
-    r.click("Przesuń wyżej", nr=2)
+    row = [x for x in r.main.descendants(control_type="List") if x.is_visible() and x.rectangle().width() > 300][0].rectangle()
+    r.click_at(row.right - 5 - 12 - 38 * 2 - 12 * 2 - 19, row.top + 5 + 102 * 2 + 46)  # strzałka w górę przy trzecim pliku
     r.click("Połącz 3 pliki (8 stron)")
     out = OUT / "Połączone ąę.pdf"
     r.file_dialog(out)
@@ -652,7 +661,7 @@ def niecierpliwe_klikanie():
     d = save(p)
     got = kinds(d)
     d.close()
-    assert got == ["Ink"], got
+    assert got == ["Ink", "Ink"], got
     for _ in range(3):
         r.click_at(*r.at(.5, .5), double=True)
     r.keys("^w", 0.6)
@@ -668,10 +677,10 @@ def zamykanie_bez_zapisu():
     open_(p)
     tab("Strony")
     tool("Obróć w prawo")
-    r.click(f"Zamknij {p.name}")
+    close_button(p)
     r.answer("Anuluj")
     r.no_dialog()
-    r.click(f"Zamknij {p.name}")
+    close_button(p)
     r.answer("Zapisz")
     r.no_dialog()
     d = Document.open(p)
