@@ -146,6 +146,12 @@ class ThumbList(QListWidget):
         super().resizeEvent(e)
         self._timer.start()
 
+    def keyPressEvent(self, e):
+        super().keyPressEvent(e)
+        K = Qt.Key
+        if self.currentItem() and e.key() in (K.Key_Home, K.Key_End, K.Key_Up, K.Key_Down, K.Key_Left, K.Key_Right, K.Key_PageUp, K.Key_PageDown):
+            self.scrollToItem(self.currentItem())  # także gdy bieżąca strona się nie zmieniła
+
     # --- przeciąganie stron ----------------------------------------------
     def _slot(self, pos) -> int:
         index = self.indexAt(pos)

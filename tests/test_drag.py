@@ -217,3 +217,14 @@ def test_extract_pages_selected_in_side_panel(win, tmp_path, monkeypatch):  # no
     assert texts() == [1, 2, 3]
     click_page(s, 1)
     assert s.thumbs.pages() == [1] and s.pick_bar.isHidden() and s.view.current == 1
+
+
+def test_home_scrolls_the_well(win, tmp_path):  # noqa: F811
+    s = open_(win, tmp_path, make_pdf(30))
+    s.set_tab(0)
+    wait(100)
+    bar = s.grid.verticalScrollBar()
+    bar.setValue(bar.maximum())
+    assert bar.value() > 0
+    QTest.keyClick(s.grid, Qt.Key.Key_Home)
+    assert bar.value() < 10

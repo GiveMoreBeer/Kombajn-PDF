@@ -165,9 +165,10 @@ def przeciaganie_z_eksploratora():
         y = items[1].rectangle()
         r.click_at(y.left + 30, y.mid_point().y)
         send_keys("{VK_CONTROL up}")
+        import pywinauto.mouse
         m = r.find("Siatka stron").rectangle()
-        r.click_at(m.right - 40, m.bottom - 12)
-        r.keys("^{HOME}", 0.5)
+        pywinauto.mouse.scroll(coords=(m.right - 60, m.bottom - 30), wheel_dist=20)
+        time.sleep(0.5)
         page = r.find("3", r.find("Siatka stron"), kinds=("ListItem",)).rectangle()
         assert page.left + 40 > 565, page
         r.drag((y.left + 30, y.mid_point().y), (page.left + 40, page.mid_point().y), steps=25, hold=0.4)
